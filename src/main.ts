@@ -16,11 +16,13 @@ import {ObstacleIndex,walkStep,findClear,type Obstacle} from './collision.ts'
 import {buildGuide} from './guide.ts'
 import {GuideUI} from './guide-ui.ts'
 import {crossingsFor} from './railway.ts'
+import {RoadNetwork,LocalActivity,driveStep,findVehicleSpawn,vehicleFootprint,actorBlocks,actorOverlap,ACTIVITY_RANGE,type Driving,type Pose,type AgentKind} from './mobility.ts'
+import {LivingActors} from './actors.ts'
 import './style.css'
 
 const el=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
 const canvas=el<HTMLCanvasElement>('scene'),intro=el('intro'),mini=el('mini'),crosshair=el('crosshair'),loading=el('loading')
-type Mode='walk'|'aerial'
+type Mode='walk'|'aerial'|'drive'
 async function boot(){
  const url=new URL(location.href),manifest=await loadManifest(url),world=manifest.overview,scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.25,3300)
  el('loadtext').textContent='Building the continuous terrain and street grid…'
@@ -37,7 +39,13 @@ async function boot(){
  const register=(group:T.Group)=>{const props:Obstacle[]=[];group.traverse(o=>{if(Array.isArray(o.userData.obstacles))props.push(...o.userData.obstacles)});obstacles.set(group,props)}
  const baseWorld=buildBase(world,materials,index);scene.add(baseWorld);register(baseWorld);const audio=new AmbientAudio(),roadIndex=new RoadIndex(world.roads),regional=regionalLandmarks(world);scene.add(regional.group)
  const inside=(x:number,z:number)=>x>world.bounds[0]+2&&x<world.bounds[2]-2&&z>world.bounds[1]+2&&z<world.bounds[3]-2
- const blocked=(x:number,z:number)=>!inside(x,z)||index.blocked(x,z,.3)||obstacles.blocked(x,z)||(waterIndex.blocked(x,z,.32)&&!roadIndex.blocked(x,z))
+ const staticBlocked=(x:number,z:number,r=.30)=>!inside(x,z)||index.blocked(x,z,r)||obstacles.blocked(x,z,r)||(waterIndex.blocked(x,z,r)&&!roadIndex.blocked(x,z))
+ const network=new RoadNetwork(world.roads),activity=new LocalActivity(network),living=new LivingActors(g);scene.add(living.group)
+ let playerCar:Driving|null=null
+ const blocked=(x:number,z:number)=>staticBlocked(x,z)||activity.blocked(x,z)||!!(playerCar&&actorBlocks(playerCar,'car',x,z))
+ const carStaticClear=(p:Pose)=>vehicleFootprint(p).every(([x,z])=>!staticBlocked(x,z,.57))
+ const carClear=(p:Pose)=>carStaticClear(p)&&vehicleFootprint(p).every(([x,z])=>!activity.blocked(x,z,.57))
+ const actorClear=(p:Pose,kind:AgentKind)=>(!playerCar||!actorOverlap(p,kind,playerCar,'car',.2))&&(kind==='car'?roadIndex.clearance(p.x,p.z,8)<-.35&&carStaticClear(p):roadIndex.clearance(p.x,p.z,8)>.23&&!staticBlocked(p.x,p.z,.28))
  const sectors=new T.Group();sectors.name='Streamed sectors';scene.add(sectors);const streetlights=lampPool(sectors,scene)
  const streamer=new ChunkManager(manifest.tiles,{
   fetch:(desc,signal)=>fetchTile(url,desc,signal),
@@ -45,17 +53,17 @@ async function boot(){
   attach:(group)=>{sectors.add(group);register(group)},
   dispose:(group)=>{obstacles.remove(group);disposeTile(group,materials)}
  })
- window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
+ window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
  const keys=new Set<string>(),pos=new T.Vector3(),places=buildGuide(world),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity
  const lastLightDirection=new T.Vector3(),latitude=world.source.origin[0]
- let hour=18.15,climate={...climates.clear},climateFrom=climate,blend=1,cycle=false,motion=!matchMedia('(prefers-reduced-motion: reduce)').matches,motionTime=0
+ let hour=18.15,climate={...climates.clear},climateFrom=climate,blend=1,cycle=false,motion=!matchMedia('(prefers-reduced-motion: reduce)').matches,motionTime=0,activityEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches,activityDirty=true
  let sample=sampleAtmosphere(hour,latitude,climate),atmosphereDirty=true,forceAtmosphere=true,lastAtmosphere=0,lastVisualRender=0,activeLamps=0
- const panel=el('environment-panel'),environmentButton=el<HTMLButtonElement>('environment'),clock=el<HTMLInputElement>('clock'),clockLabel=el('clock-label'),weatherSelect=el<HTMLSelectElement>('weather'),motionToggle=el<HTMLInputElement>('motion'),cycleToggle=el<HTMLInputElement>('cycle'),soundButton=el<HTMLButtonElement>('sound')
- const refreshControls=()=>{environmentButton.textContent=`Atmosphere · ${formatHour(hour)}`;environmentButton.title=`Simulated ${formatHour(hour)} · ${weatherNames[weather]}`;clockLabel.textContent=formatHour(hour);clock.value=String(hour);weatherSelect.value=weather;motionToggle.checked=motion;cycleToggle.checked=cycle}
+ const panel=el('environment-panel'),environmentButton=el<HTMLButtonElement>('environment'),clock=el<HTMLInputElement>('clock'),clockLabel=el('clock-label'),weatherSelect=el<HTMLSelectElement>('weather'),motionToggle=el<HTMLInputElement>('motion'),cycleToggle=el<HTMLInputElement>('cycle'),soundButton=el<HTMLButtonElement>('sound'),activityToggle=el<HTMLInputElement>('activity'),driveButton=el<HTMLButtonElement>('drive')
+ const refreshControls=()=>{environmentButton.textContent=`Atmosphere · ${formatHour(hour)}`;environmentButton.title=`Simulated ${formatHour(hour)} · ${weatherNames[weather]}`;clockLabel.textContent=formatHour(hour);clock.value=String(hour);weatherSelect.value=weather;motionToggle.checked=motion;cycleToggle.checked=cycle;activityToggle.checked=activityEnabled}
  const changeTime=(value:number)=>{hour=Math.max(0,Math.min(23.999,value));forceAtmosphere=true;atmosphereDirty=true;refreshControls()}
- const reset=()=>{x=world.spawn[0];z=world.spawn[1];yaw=2.16;pitch=-.02;followY=g(x,z)+1.7;flyY=260}
+ const reset=()=>{playerCar=null;activity.clear();activityDirty=true;x=world.spawn[0];z=world.spawn[1];yaw=2.16;pitch=-.02;followY=g(x,z)+1.7;flyY=260}
  const syncFog=()=>{forceAtmosphere=true;atmosphereDirty=true}
  const showEnvironment=(visible:boolean)=>{panel.hidden=!visible;environmentButton.setAttribute('aria-expanded',String(visible));if(visible){document.exitPointerLock?.();keys.clear()}}
  environmentButton.onclick=()=>showEnvironment(panel.hidden)
@@ -64,17 +72,47 @@ async function boot(){
  document.querySelectorAll<HTMLButtonElement>('[data-hour]').forEach(b=>b.onclick=()=>{cycle=false;changeTime(Number(b.dataset.hour))})
  weatherSelect.onchange=()=>{weather=weatherSelect.value as Weather;climateFrom={...climate};blend=0;forceAtmosphere=true;refreshControls()}
  motionToggle.onchange=()=>{motion=motionToggle.checked;forceAtmosphere=true}
+ activityToggle.onchange=()=>{activityEnabled=activityToggle.checked;if(!activityEnabled)activity.clear();activityDirty=true;forceAtmosphere=true}
  cycleToggle.onchange=()=>{cycle=cycleToggle.checked;forceAtmosphere=true}
  soundButton.onclick=async()=>{soundButton.disabled=true;const wasOn=soundButton.getAttribute('aria-pressed')==='true',enabled=await audio.toggle();soundButton.textContent=enabled?'Sound on':'Sound off';soundButton.title=!wasOn&&!enabled?'Audio unavailable; try again in a Web Audio capable browser.':'';soundButton.setAttribute('aria-pressed',String(enabled));soundButton.disabled=false}
  const styleSelect=el<HTMLSelectElement>('render-style');styleSelect.value=style
  styleSelect.onchange=()=>{style=visualStyle(styleSelect.value);try{localStorage.setItem('amherst-visual-style',style)}catch{}forceAtmosphere=true;styleSelect.blur();keys.clear()}
  refreshControls()
- const setMode=(v:Mode)=>{
-  mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix();el('mode').textContent=v==='walk'?'Aerial view':'Street view'
+ let driveMessageUntil=0
+ const driveMessage=(text:string)=>{el('drive-message').textContent=text;el('drive-message').hidden=false;driveMessageUntil=performance.now()+4200}
+ const updateModeUI=()=>{
+  const driving=mode==='drive'
+  driveButton.textContent=driving?'Exit car':'Drive';driveButton.setAttribute('aria-pressed',String(driving))
+  el('mode').textContent=mode==='aerial'?'Street view':'Aerial view';el('drive-hud').hidden=!driving
+  el('speed-value').textContent='0';crosshair.hidden=mode!=='walk'||!started
+  el('hint').textContent=driving?'W/S accelerate & reverse · A/D steer · Space brake · F exit':mode==='walk'?'WASD · Mouse to look · E discover · J guide · F drive':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
+ }
+ const setMode=(v:'walk'|'aerial')=>{
+  if(mode==='drive'&&playerCar){playerCar.speed=0;playerCar.steer=0;activityDirty=true}
+  mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix()
   if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}
   else{pitch=-.02;const clear=findClear([x,z],blocked);if(clear){[x,z]=clear;followY=g(x,z)+1.72}else reset()}
-  crosshair.hidden=v!=='walk'||!started;el('hint').textContent=v==='walk'?'WASD · Mouse to look · E discover · J field guide · V aerial':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
+  updateModeUI()
  }
+ const toggleDrive=()=>{
+  keys.clear();document.exitPointerLock?.()
+  if(mode==='drive'&&playerCar){
+   const c=playerCar,side=Math.cos(c.yaw),sz=-Math.sin(c.yaw)
+   let exit:Point|null=null
+   for(const sign of [1,-1]){exit=findClear([c.x+side*sign*2.4,c.z+sz*sign*2.4],blocked,5);if(exit)break}
+   if(!exit){driveMessage('No clear ground beside the car. Move to an open area.');return}
+   c.speed=0;c.steer=0;[x,z]=exit;yaw=c.yaw;setMode('walk');return
+  }
+  if(mode==='aerial'){driveMessage('Return to street view before driving.');return}
+  const focus={x,z,yaw}
+  const parked=playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<7&&carClear(playerCar)?playerCar:null
+  const car=parked??findVehicleSpawn(network,focus,carClear)
+  if(!car){driveMessage('Move within 60 m of a clear mapped paved road.');return}
+  playerCar={...car,speed:0,steer:0};x=car.x;z=car.z;yaw=car.yaw;pitch=-.23;started=true;intro.hidden=true;mini.hidden=false
+  if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false
+  mode='drive';camera.near=.3;camera.updateProjectionMatrix();syncFog();activityDirty=true;updateModeUI()
+ }
+ driveButton.onclick=()=>{toggleDrive();driveButton.blur()}
 
  const visit=el<HTMLSelectElement>('landmark')
  for(const name of heritageNames){const building=world.buildings.find(b=>b.name===name);if(!building)continue;const viewpoint=landmarkView(building,world,index);if(!viewpoint)continue;const option=document.createElement('option');option.value=name;option.textContent=name==='Station'?'Railway Station':name;visit.append(option)}
@@ -92,24 +130,24 @@ async function boot(){
  const crossing=crossingsFor(world).find(c=>c.name==='Victoria St W')
  if(crossing){for(const d of [19,-19,27,-27]){const cx=crossing.x+crossing.road[0]*d,cz=crossing.z+crossing.road[1]*d;if(blocked(cx,cz))continue
   scenic.set('rail',{x:cx,z:cz,yaw:Math.atan2(cx-crossing.x,cz-crossing.z),pitch:-.12});const option=document.createElement('option');option.value='scene:rail';option.textContent='Railway · Victoria St W';visit.append(option);break}}
- const jump=(a:number,b:number)=>{document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
+ const jump=(a:number,b:number)=>{playerCar=null;activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const turbines=world.landmarks.filter(l=>l.kind==='turbine').sort((a,b)=>a.x-b.x),border=world.landmarks.find(l=>l.kind==='lighthouse')
  const destinations=new Map<string,Point>()
  if(border)destinations.set('Nova Scotia welcome centre',[border.x,border.z])
  if(turbines.length){destinations.set('Western wind farm',[turbines[0].x,turbines[0].z]);const east=turbines[turbines.length-1];destinations.set('Eastern wind farm',[east.x,east.z])}
  for(const name of destinations.keys()){const option=document.createElement('option');option.value='region:'+name;option.textContent=name;visit.append(option)}
- visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
+ visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;playerCar=null;activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const start=()=>{started=true;intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk')void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
- el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='walk'?'aerial':'walk')};el('reset').onclick=()=>{reset();setMode('walk')}
+ el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
  el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Heritage-specific buildings',world.buildings.filter(b=>heritageNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
- document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='walk'?'aerial':'walk')}if(e.code==='KeyR'&&!e.repeat)reset()})
+ document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleDrive();return}if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')}if(e.code==='KeyR'&&!e.repeat){reset();setMode('walk')}})
  document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear()})
  function look(dx:number,dy:number){yaw-=dx*.0022;pitch=T.MathUtils.clamp(pitch-dy*.0022,-1.42,1.35)}
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&mode==='walk')look(e.movementX,e.movementY)})
  let drag:Point|null=null;canvas.addEventListener('pointerdown',e=>{if(mode==='aerial'||e.pointerType==='touch'||document.pointerLockElement!==canvas){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}})
- canvas.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}})
+ canvas.addEventListener('pointermove',e=>{if(drag&&mode!=='drive'){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}})
  canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{if(mode==='aerial'){const old=flyY;flyY=T.MathUtils.clamp(flyY+e.deltaY*.32,45,1250);pitch=T.MathUtils.clamp(pitch-(flyY-old)*.00075,-1.42,1.35);syncFog();e.preventDefault()}},{passive:false})
  document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{const key=b.dataset.key!;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=()=>keys.delete(key)})
  const map=el<HTMLCanvasElement>('map'),ctx=map.getContext('2d')!,base=document.createElement('canvas');base.width=base.height=240
@@ -142,13 +180,35 @@ async function boot(){
  if(active&&motion)motionTime+=elapsed
  if(active&&cycle){hour=advanceHour(hour,elapsed);atmosphereDirty=true}
  if(blend<1){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
- if(started&&!credits.open&&!guide.dialog.open&&panel.hidden){const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
- if(keys.has('ArrowLeft'))yaw+=dt*1.35;if(keys.has('ArrowRight'))yaw-=dt*1.35
- const n=Math.hypot(forward,side)||1,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
- if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}[x,z]=walkStep([x,z],[dx,dz],blocked)}
- else{if(boundary(x+dx,z))x+=dx;if(boundary(x,z+dz))z+=dz}}
- followY=T.MathUtils.lerp(followY,g(x,z)+1.72,1-Math.exp(-dt*12));pos.set(x,mode==='walk'?followY:g(x,z)+flyY,z);camera.position.copy(pos);camera.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(camera.position)
- if(streamer.update(x,z,mode==='aerial'?flyY:0,mode,now)){dirty=true;sun.shadow.needsUpdate=true;streetlights.refresh()}
+ if(started&&!credits.open&&!guide.dialog.open&&panel.hidden){
+  const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
+  if(mode==='drive'&&playerCar){
+   const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
+   const next=driveStep(playerCar,{throttle:forward,steer,brake:keys.has('Space')},dt,carClear,roadIndex.blocked(x,z))
+   if(Math.hypot(next.x-x,next.z-z)>.00001||Math.abs(next.yaw-yaw)>.00001||next.steer!==playerCar.steer)activityDirty=true
+   playerCar=next;x=next.x;z=next.z;yaw=next.yaw;pitch=-.23
+  }else{
+   const speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
+   if(keys.has('ArrowLeft'))yaw+=dt*1.35;if(keys.has('ArrowRight'))yaw-=dt*1.35
+   const n=Math.hypot(forward,side)||1,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
+   if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}[x,z]=walkStep([x,z],[dx,dz],blocked)}
+   else{if(boundary(x+dx,z))x+=dx;if(boundary(x,z+dz))z+=dz}
+  }
+ }else if(mode==='drive'&&playerCar){playerCar.speed=0}
+ followY=T.MathUtils.lerp(followY,g(x,z)+1.72,1-Math.exp(-dt*12))
+ if(mode==='drive'&&playerCar){
+  // Shorten the chase camera near mapped obstacles; do not move the simulation focus away from the car.
+  let distance=8.3
+  for(let d=3;d<8.3;d+=.6){if(index.blocked(x+Math.sin(yaw)*d,z+Math.cos(yaw)*d,.45)){distance=Math.max(2.7,d-.65);break}}
+  const cx=x+Math.sin(yaw)*distance,cz=z+Math.cos(yaw)*distance
+  pos.set(cx,Math.max(g(cx,cz)+4.15,g(x,z)+4.15),cz)
+  pitch=-Math.atan2(pos.y-(g(x,z)+1.05),distance+6)
+ }else pos.set(x,mode==='walk'?followY:g(x,z)+flyY,z)
+ camera.position.copy(pos);camera.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(camera.position)
+ if(streamer.update(x,z,mode==='aerial'?flyY:0,mode==='aerial'?'aerial':'walk',now)){dirty=true;sun.shadow.needsUpdate=true;streetlights.refresh()}
+ const activityVisible=activityEnabled&&(mode!=='aerial'||flyY<160)
+ activityDirty=activity.update(dt,{x,z,yaw},activityVisible,active&&panel.hidden,actorClear,mode==='drive'?1.5:.35)||activityDirty
+
  const stats=streamer.stats()
  if(!ready&&(stats.nearReady===stats.nearWanted&&stats.nearReady>0||now-bootTime>12000)){ready=true;loading.hidden=true;intro.hidden=false;mini.hidden=false}
  if(!ready)el('loadtext').textContent=`Streaming nearby streets · ${stats.nearReady}/${stats.nearWanted} detailed sectors${stats.errors?' · retrying':''}`
@@ -158,13 +218,14 @@ async function boot(){
  const sunShadows=sample.intensity>.18
  if(sun.castShadow!==sunShadows){sun.castShadow=sunShadows;dirty=true}
  if(Math.hypot(x-lastShadowX,z-lastShadowZ)>12||!Number.isFinite(lastShadowX)||lastLightDirection.distanceToSquared(sample.lightDirection)>.0004){sun.target.position.set(x,g(x,z),z);sun.position.copy(sun.target.position).addScaledVector(sample.lightDirection,188);sun.target.updateMatrixWorld();lastLightDirection.copy(sample.lightDirection);lastShadowX=x;lastShadowZ=z;sun.shadow.needsUpdate=sunShadows;dirty=true}
- if(dirty||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
+ if(dirty||(activityDirty&&now-lastVisualRender>=66)||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){living.update(activity.agents,playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<ACTIVITY_RANGE+35&&(mode!=='aerial'||flyY<160)?playerCar:null,sample.night,activityVisible);activityDirty=false;metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
  if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();audio.update(climate.wind,climate.rain,sample.night,mode==='aerial');if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
  if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
  el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
  const stream=el('stream');stream.textContent=stats.errors?`Retrying ${stats.errors} sector(s) · ${stats.loaded}/${stats.wanted}`:`${stats.loaded}/${stats.wanted} sectors · ${stats.near} detailed`;stream.title=`Near ${stats.near} · Mid ${stats.mid} · Far ${stats.far} · ${stats.pending} pending`
- canvas.dataset.obstacles=String(obstacles.count);canvas.dataset.discoveries=String(guide.count);canvas.dataset.nearPlace=guide.near?.id??'';canvas.dataset.waypoint=guide.waypoint?.id??'';canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
+ el('activity-status').textContent=activityEnabled?activity.countCars+' cars · '+activity.countPeople+' people':'World activity off';if(mode==='drive'&&playerCar)el('speed-value').textContent=String(Math.round(Math.abs(playerCar.speed)*3.6));if(driveMessageUntil&&now>driveMessageUntil){el('drive-message').hidden=true;driveMessageUntil=0}
+ canvas.dataset.mode=mode;canvas.dataset.speed=String(playerCar&&mode==='drive'?playerCar.speed.toFixed(3):'0');canvas.dataset.actorDistance=activity.distanceTravelled.toFixed(2);canvas.dataset.cars=String(activity.countCars);canvas.dataset.people=String(activity.countPeople);canvas.dataset.activity=String(activityEnabled);canvas.dataset.obstacles=String(obstacles.count);canvas.dataset.discoveries=String(guide.count);canvas.dataset.nearPlace=guide.near?.id??'';canvas.dataset.waypoint=guide.waypoint?.id??'';canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
  canvas.dataset.hour=hour.toFixed(3);canvas.dataset.weather=weather;canvas.dataset.weatherBlend=blend.toFixed(2);canvas.dataset.sunElevation=sample.direction.y.toFixed(3);canvas.dataset.night=sample.night.toFixed(3);canvas.dataset.rain=String(rain.visible);canvas.dataset.wetness=climate.wet.toFixed(2);canvas.dataset.motionTime=motionTime.toFixed(3);canvas.dataset.lamps=String(activeLamps);canvas.dataset.sound=String(audio.playing)}
  requestAnimationFrame(frame)}
  requestAnimationFrame(frame)

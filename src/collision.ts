@@ -14,7 +14,7 @@ export class ObstacleIndex {
  private bins=new Map<string,Set<Obstacle>>()
  private owners=new Map<object,Obstacle[]>()
  private keys(o:Obstacle){
-  const e=extent(o)+.5,keys:string[]=[]
+  const e=extent(o)+.8,keys:string[]=[]
   for(let i=Math.floor((o.x-e)/size);i<=Math.floor((o.x+e)/size);i++)for(let j=Math.floor((o.z-e)/size);j<=Math.floor((o.z+e)/size);j++)keys.push(i+','+j)
   return keys
  }
@@ -29,7 +29,7 @@ export class ObstacleIndex {
   for(const o of old)for(const key of this.keys(o)){const cell=this.bins.get(key);cell?.delete(o);if(!cell?.size)this.bins.delete(key)}
   this.owners.delete(owner)
  }
- blocked(x:number,z:number){return [...(this.bins.get(Math.floor(x/size)+','+Math.floor(z/size))??[])].some(o=>overlaps(o,x,z))}
+ blocked(x:number,z:number,r=.30){return [...(this.bins.get(Math.floor(x/size)+','+Math.floor(z/size))??[])].some(o=>overlaps(o,x,z,r))}
  get count(){let n=0;for(const a of this.owners.values())n+=a.length;return n}
 }
 /** Radius-limited substeps and axis sliding keep fast steps from tunnelling through thin props. */
