@@ -31,7 +31,7 @@ export function createSky(){
   #include <colorspace_fragment>
  }
  `})
- return new T.Mesh(new T.SphereGeometry(1200,32,24),material)
+ return new T.Mesh(new T.SphereGeometry(2900,32,24),material)
 }
 
 /** Rain inhabits a small camera-centred volume, GPU-animated, no per-drop CPU objects. */
@@ -51,11 +51,12 @@ export function createRain(count=900){
 
 /** Only a small reusable pool casts local illumination; no per-lamp shadow maps. */
 export function lampPool(base:T.Group,scene:T.Scene){
- const positions:T.Vector3[]=[],heads=base.getObjectByName('streetlight-heads')
- if(heads instanceof T.InstancedMesh){const m=new T.Matrix4();for(let i=0;i<heads.count;i++){heads.getMatrixAt(i,m);positions.push(new T.Vector3().setFromMatrixPosition(m))}}
+ const positions:T.Vector3[]=[];let refreshNeeded=true
  const lights=Array.from({length:4},()=>{const l=new T.PointLight(0xffc078,0,21,2);l.visible=false;scene.add(l);return l})
  let lastX=Infinity,lastZ=Infinity,lastNear:T.Vector3[]=[]
- return {count:positions.length,update(x:number,z:number,night:number,aerial:boolean){
+ function collect(){if(refreshNeeded){positions.length=0;const m=new T.Matrix4();base.traverse(heads=>{if(heads.name==='streetlight-heads'&&heads instanceof T.InstancedMesh)for(let i=0;i<heads.count;i++){heads.getMatrixAt(i,m);positions.push(new T.Vector3().setFromMatrixPosition(m))}});lastX=Infinity;refreshNeeded=false}}
+ return {get count(){collect();return positions.length},refresh(){refreshNeeded=true},update(x:number,z:number,night:number,aerial:boolean){
+  collect()
   if(Math.hypot(x-lastX,z-lastZ)>6||!Number.isFinite(lastX)){lastNear=positions.map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).filter(v=>v.d<40).sort((a,b)=>a.d-b.d).slice(0,4).map(v=>v.p);lastX=x;lastZ=z}
   let active=0
   for(let i=0;i<lights.length;i++){const l=lights[i],p=lastNear[i];l.visible=!!p&&!aerial&&night>.045;l.intensity=l.visible?night*85:0;if(p)l.position.copy(p).y-=.22;if(l.visible)active++}

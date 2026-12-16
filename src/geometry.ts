@@ -16,36 +16,39 @@ const white=new T.Color(0xffffff),flatUV=(p:V,scale=3):Point=>[p[0]/scale,p[2]/s
 function triangulate(p:Point[]){return T.ShapeUtils.triangulateShape(p.map(a=>new T.Vector2(...a)),[])}
 function subdivide(a:Point,b:Point,max:number):Point[]{const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/max));return Array.from({length:n+1},(_,i)=>[T.MathUtils.lerp(a[0],b[0],i/n),T.MathUtils.lerp(a[1],b[1],i/n)])}
 type Materials=ReturnType<typeof makeMaterials>
-type Parts={base:boolean; buildings:Building[];trees:Tree[];lod:Lod}
+type Parts={base:boolean; buildings:Building[];trees:Tree[];lod:Lod;tile?:TilePayload;monument?:boolean}
 function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts){
  const g=(x:number,z:number)=>ground(w.terrain,x,z),lod=parts.lod
- const layer=new T.Group()
+ const layer=new T.Group(),local=parts.tile,roads=local?.roads??w.roads,rails=local?.rails??w.rails
  if(parts.base){
- const [x0,z0,x1,z1]=w.bounds
- const plane=new T.PlaneGeometry(x1-x0,z1-z0,Math.ceil((x1-x0)/5),Math.ceil((z1-z0)/5));plane.rotateX(-Math.PI/2)
- const pos=plane.attributes.position,uv=plane.attributes.uv,terrainColors:number[]=[]
- for(let i=0;i<pos.count;i++){const x=pos.getX(i)+(x0+x1)/2,z=pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5);const tint=.92+.05*Math.sin(x*.037+Math.cos(z*.026))+.04*Math.cos(z*.061+x*.019)+.04*Math.sin((x-z)*.011);terrainColors.push(tint,tint,tint*.99)}
+ const [x0,z0,x1,z1]=local?.cellBounds??w.bounds,step=local?.cellBounds?w.terrain.step:5
+ const plane=new T.PlaneGeometry(x1-x0,z1-z0,Math.round((x1-x0)/step),Math.round((z1-z0)/step));plane.rotateX(-Math.PI/2)
+ const pos=plane.attributes.position,uv=plane.attributes.uv,normals=plane.attributes.normal,terrainColors:number[]=[],cols=Math.round((x1-x0)/step)+1
+ for(let i=0;i<pos.count;i++){const x=local?.cellBounds?x0+(i%cols)*step:pos.getX(i)+(x0+x1)/2,z=local?.cellBounds?z0+Math.floor(i/cols)*step:pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5);const tint=.90+.05*Math.sin(x*.037+Math.cos(z*.026))+.04*Math.cos(z*.061+x*.019)+.04*Math.sin((x-z)*.011)+.055*Math.sin(x*.0023+z*.002)*Math.cos(z*.0041-x*.001);const t=w.terrain,ix=Math.round((x-t.x)/t.step),iz=Math.round((z-t.z)/t.step),wood=t.woodland?.[iz*t.nx+ix]??0;terrainColors.push(tint*(wood?.63:1),tint*(wood?.79:1),tint*(wood?.63:.99));if(local?.cellBounds){const n=new T.Vector3(g(x-step,z)-g(x+step,z),step*2,g(x,z-step)-g(x,z+step)).normalize();normals.setXYZ(i,n.x,n.y,n.z)}}
  plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
- plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.receiveShadow=true;layer.add(terrain)
+ if(!local?.cellBounds)plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.name="terrain";terrain.receiveShadow=true;layer.add(terrain)
  }
  const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),roof:new Batch()}
- function surface(batch:Batch,p:Point[],offset:number,scale=4){for(const v of triangulate(p)){const a=v.map(i=>[p[i][0],g(...p[i])+offset,p[i][1]] as V);batch.tri(a[0],a[1],a[2],a.map(p=>flatUV(p,scale)),white)}}
- if(parts.base){for(const p of w.parks)surface(batches.park,p.points,.06)
- for(const p of w.parking)surface(batches.asphalt,p.points,.085)
- for(const p of w.water)surface(batches.water,p.points,.12)}
+ function surface(batch:Batch,p:Point[],offset:number,scale=4){
+  function triangle(a:Point,b:Point,c:Point,depth=0){if(local?.cellBounds&&depth<7){const lengths=[Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-c[0],b[1]-c[1]),Math.hypot(c[0]-a[0],c[1]-a[1])],i=lengths.indexOf(Math.max(...lengths));if(lengths[i]>18){const u=[a,b,c][i],v=[a,b,c][(i+1)%3],w=[a,b,c][(i+2)%3],m:Point=[(u[0]+v[0])/2,(u[1]+v[1])/2];triangle(u,m,w,depth+1);triangle(m,v,w,depth+1);return}}
+   const v=[a,b,c].map(p=>[p[0],g(...p)+offset,p[1]] as V);batch.tri(v[0],v[1],v[2],v.map(p=>flatUV(p,scale)),white)}
+  for(const v of triangulate(p))triangle(p[v[0]],p[v[1]],p[v[2]])}
+ if(parts.base){for(const p of (local?.parks??w.parks))surface(batches.park,p.points,.06)
+ for(const p of (local?.parking??w.parking))surface(batches.asphalt,p.points,.085)
+ for(const p of (local?.water??w.water))surface(batches.water,p.points,.12)}
  const lamps:Inst[]=[],lampHeads:Inst[]=[]
  // Segment strips are subdivided enough to follow the ground. Circle caps fill junction seams.
  function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,2.8);let last:V[]|null=null
  for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];batch.quad(v[0],v[1],v[2],v[3],v.map(p=>flatUV(p,3)),white)}last=row}}
  function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});batch.tri(a,verts[0],verts[1],[a,...verts].map(p=>flatUV(p)),white)}}
- if(parts.base){for(const road of w.roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
+ if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
- if(road.name&&road.type!=='lane'){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
+ if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
  strip(as,a,b,width,.25);disk(as,a,width/2,.25)
  if(isMain&&road.name){const u=(b[0]-a[0])/d,v=(b[1]-a[1])/d;for(let q=2;q<d-2;q+=8){const len=Math.min(d-q-1,3.8);strip(batches.yellow,[a[0]+u*q,a[1]+v*q],[a[0]+u*(q+len),a[1]+v*(q+len)],.11,.30)}
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
- for(const line of w.rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
+ for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
  const heritage=new Heritage(), details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const mid=center(p),base=g(...mid),floor=b.height,top=base+floor,r=seeded(featureSeed(...mid,1266))
@@ -105,7 +108,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const benchSlats:Inst[]=[],benchLegs:Inst[]=[],memorial:Inst[]=[]
  const square=w.parks.find(p=>p.name==='Victoria Square')
  const monument=w.landmarks.find(p=>p.kind==='cenotaph')
- if(parts.base&&square&&monument){
+ if((parts.monument??parts.base)&&square&&monument){
   const {x,z}=monument,y=g(x,z)
   // Path layout is illustrative, not survey data; monument location is inherited.
   const paths:Point[][]=[[[x,z],[-17,-6],[-9,7]],[[x,z],[-24,-29]],[[x,z],[-53,-10],[-62,-6]]]
@@ -153,10 +156,10 @@ export function buildWorld(w:World,scene:T.Scene,materials:Materials){
  scene.add(result.layer);return result
 }
 export function buildBase(w:Overview,materials:Materials,index:SpatialIndex){
- return construct(w,materials,index,{base:true,buildings:[],trees:[],lod:'near'}).layer
+ return construct(w,materials,index,{base:w.version===1,monument:true,buildings:[],trees:[],lod:'near'}).layer
 }
 export function buildTile(w:Overview,tile:TilePayload,materials:Materials,index:SpatialIndex,lod:Lod){
- return construct(w,materials,index,{base:false,buildings:tile.buildings,trees:tile.trees,lod}).layer
+ return construct(w,materials,index,{base:!!tile.cellBounds,monument:false,tile,buildings:tile.buildings,trees:tile.trees,lod}).layer
 }
 /** Geometry and local materials are owned by the chunk; shared texture materials are retained. */
 export function disposeTile(layer:T.Group,materials:Materials){

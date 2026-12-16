@@ -4,13 +4,14 @@ export type Poly = { points: Point[]; name?: string }
 export type Road = Poly & { type: string; width: number; surface?: string; bridge?: number; lanes?: number }
 export type Footprint = Poly & { height:number; landmark?:string; tower:boolean; steeple:string; lidar:boolean }
 export type Building = Footprint & { roof: string; roofHeight: number; ridgeAcross: boolean; material: string; color?: number[]|null; roofColor?: number[]|null; storeys?:number|null }
-export type Terrain = { x:number; z:number; step:number; nx:number; nz:number; heights:number[] }
-export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number}[] }
+export type Terrain = { x:number; z:number; step:number; nx:number; nz:number; heights:ArrayLike<number>; unit?:number; woodland?:ArrayLike<number> }
+export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[] }
 export type Overview = Omit<World,'buildings'|'trees'> & {buildings:Footprint[]}
 export type Tree = World['trees'][number]
 export function ground(t:Terrain,x:number,z:number):number {
  const fx=THREE.MathUtils.clamp((x-t.x)/t.step,0,t.nx-1), fz=THREE.MathUtils.clamp((z-t.z)/t.step,0,t.nz-1)
  const i=Math.floor(fx),j=Math.floor(fz),i1=Math.min(i+1,t.nx-1),j1=Math.min(j+1,t.nz-1)
+ if(t.unit!==undefined){const u=fx-i,v=fz-j,a=t.heights[j*t.nx+i],b=t.heights[j*t.nx+i1],c=t.heights[j1*t.nx+i],d=t.heights[j1*t.nx+i1];return t.unit*(u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v))}
  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(t.heights[j*t.nx+i],t.heights[j*t.nx+i1],fx-i),THREE.MathUtils.lerp(t.heights[j1*t.nx+i],t.heights[j1*t.nx+i1],fx-i),fz-j)
 }
 export function center(p:Point[]):Point {return [p.reduce((s,v)=>s+v[0],0)/p.length,p.reduce((s,v)=>s+v[1],0)/p.length]}
@@ -29,7 +30,7 @@ export async function loadWorld():Promise<World>{const r=await fetch(new URL('wo
 /** Estimate the street-facing edge from named roads and the measured footprint. */
 export function streetEdge(b:Footprint,world:Pick<World,'roads'>):number{
  const scores=b.points.map((a,i)=>{const c=b.points[(i+1)%b.points.length],x=(a[0]+c[0])/2,z=(a[1]+c[1])/2,len=Math.hypot(c[0]-a[0],c[1]-a[1]);if(len<4)return Infinity
-  return Math.min(...world.roads.filter(r=>r.name).flatMap(r=>r.points.slice(1).map((v,j)=>distSegment(x,z,r.points[j],v))))-Math.min(len,25)*.16
+  let nearest=Infinity;for(const r of world.roads){if(!r.name)continue;for(let j=1;j<r.points.length;j++)nearest=Math.min(nearest,distSegment(x,z,r.points[j-1],r.points[j]))}return nearest-Math.min(len,25)*.16
  })
  return scores.indexOf(Math.min(...scores))
 }
@@ -51,3 +52,22 @@ export function landmarkView(b:Footprint,world:Overview,index:SpatialIndex){
 /** Stable per-feature randomness: LOD changes and tile load order cannot change colour. */
 export function featureSeed(x:number,z:number,salt=0){return (Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663)^salt)>>>0}
 export function renderableTree(tree:Tree,index:SpatialIndex,roads:Road[]){const [x,z]=tree;return !index.blocked(x,z,1.1)&&!roads.some(rd=>rd.points.slice(1).some((p,i)=>distSegment(x,z,rd.points[i],p)<(rd.width||6)/2+.25))}
+
+// Spatial bins use subdivided segment bounds, so rural surveys never require a scan of every road per tree.
+export class RoadIndex {
+ private cells=new Map<string,{a:Point;b:Point;road:Road}[]>()
+ constructor(roads:Road[]){
+  for(const road of roads)for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i],pad=(road.width||6)/2+.25
+   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/48))
+   for(let j=0;j<n;j++){
+    const p:Point=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],q:Point=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n]
+    for(let x=Math.floor((Math.min(p[0],q[0])-pad)/64);x<=Math.floor((Math.max(p[0],q[0])+pad)/64);x++)for(let z=Math.floor((Math.min(p[1],q[1])-pad)/64);z<=Math.floor((Math.max(p[1],q[1])+pad)/64);z++){
+     const k=x+','+z,cell=this.cells.get(k)||[];cell.push({a:p,b:q,road});this.cells.set(k,cell)
+    }
+   }
+  }
+ }
+ blocked(x:number,z:number){return (this.cells.get(Math.floor(x/64)+','+Math.floor(z/64))||[]).some(s=>distSegment(x,z,s.a,s.b)<(s.road.width||6)/2+.25)}
+ nearest(x:number,z:number,radius=110){let distance=radius,name='';for(let i=Math.floor((x-radius)/64);i<=Math.floor((x+radius)/64);i++)for(let j=Math.floor((z-radius)/64);j<=Math.floor((z+radius)/64);j++)for(const s of this.cells.get(i+','+j)||[]){if(!s.road.name)continue;const d=distSegment(x,z,s.a,s.b);if(d<distance){distance=d;name=s.road.name}}return name}
+}

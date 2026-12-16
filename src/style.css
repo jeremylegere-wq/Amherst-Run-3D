@@ -18,3 +18,4 @@
 .environment-audio{margin-top:10px;padding-top:11px;border-top:1px solid #dec7a32e;font-size:12px}.environment-audio button[aria-pressed="true"]{background:#ebc98f;color:#193326}
 @media(max-width:820px){.environment-panel{right:12px;top:106px}}
 @media(max-height:560px){.environment-panel{max-height:calc(100vh - 115px);overflow:auto}}
+#map-toggle{font-size:10px;padding:3px 7px;border-radius:3px}#map{cursor:crosshair}.mini .map-title{align-items:center}
