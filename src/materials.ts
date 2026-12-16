@@ -1,26 +1,36 @@
 import * as T from 'three'
 import { seeded } from './world.ts'
-type Kind='grass'|'asphalt'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'water'
-function texture(kind:Kind){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const c=canvas.getContext('2d')!,r=seeded(1974+kind.length*41)
- const rgb=(v:number)=>'rgb('+v+','+v+','+v+')'
- const img=c.createImageData(256,256)
- for(let y=0;y<256;y++)for(let x=0;x<256;x++){let v=170+r()*50
- if(kind==='grass')v=150+r()*100+12*Math.sin(x*.11)*Math.sin(y*.09)
- if(kind==='asphalt')v=175+r()*45
- if(kind==='roof')v=160+r()*70
- let i=(y*256+x)*4;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255}
- c.putImageData(img,0,0)
- if(kind==='brick'||kind==='sandstone'){
- const h=kind==='brick'?22:42,w=kind==='brick'?52:93;c.lineWidth=2
- for(let y=0,row=0;y<256;y+=h,row++){for(let x=-w;x<256;x+=w){let xx=x+(row%2)*w/2;c.fillStyle=rgb(174+Math.floor(r()*45));c.fillRect(xx+1,y+1,w-2,h-2);for(let k=0;k<55;k++){c.fillStyle='rgba(30,30,30,.09)';c.fillRect(xx+r()*w,y+r()*h,1+r()*3,1)}}c.strokeStyle='#91908b';c.beginPath();c.moveTo(0,y);c.lineTo(256,y);c.stroke()}
- }else if(kind==='siding'||kind==='roof'){
-  const h=kind==='siding'?22:36;for(let y=0;y<256;y+=h){c.strokeStyle='#777';c.beginPath();c.moveTo(0,y);c.lineTo(256,y);c.stroke();c.strokeStyle='#ddd';c.beginPath();c.moveTo(0,y+2);c.lineTo(256,y+2);c.stroke()}
- }else if(kind==='concrete'){c.strokeStyle='#a2a2a2';c.strokeRect(0,0,256,256)}
- const tex=new T.CanvasTexture(canvas);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;return tex
+type Kind='grass'|'asphalt'|'concrete'|'sandstone'|'brick'|'siding'|'roof'
+const SIZE=256
+const clamp=(v:number)=>Math.max(0,Math.min(255,v))
+/** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
+function textureSet(kind:Kind){
+ const rand=seeded(1974+kind.length*41), cells=Array.from({length:32*32},()=>rand())
+ const canvases=Array.from({length:3},()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return c})
+ const images=canvases.map(c=>c.getContext('2d')!.createImageData(SIZE,SIZE))
+ const noise=(x:number,y:number,f:number)=>{const a=x/SIZE*f,b=y/SIZE*f,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,sm=(t:number)=>t*t*(3-2*t),at=(i:number,j:number)=>cells[((i%f+f)%f)+((j%f+f)%f)*32];return T.MathUtils.lerp(T.MathUtils.lerp(at(i,j),at(i+1,j),sm(u)),T.MathUtils.lerp(at(i,j+1),at(i+1,j+1),sm(u)),sm(v))}
+ const masonry=kind==='sandstone'||kind==='brick', cols=kind==='brick'?8:4,rows=kind==='brick'?24:7
+ const stone=Array.from({length:cols*rows},()=>rand())
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  const fine=rand()-.5, coarse=noise(x,y,8)-.5, large=noise(x,y,4)-.5
+  let shade=204+fine*18+coarse*23+large*16,height=137+fine*24+coarse*18,rough=237, tint=[1,1,1]
+  if(masonry){
+   const row=Math.floor(y/SIZE*rows), xx=x/SIZE*cols+(row%2)*.5, col=Math.floor(xx)%cols, ry=(y/SIZE*rows)%1,rx=xx%1, mortar=Math.min(rx,1-rx)<.025||Math.min(ry,1-ry)<(kind==='brick'?.075:.034)
+   const variation=stone[row*cols+col]-.5
+   if(mortar){shade=136+fine*14; height=46+fine*12; tint=[1.06,1.03,.99]}
+   else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=215+variation*42+coarse*(kind==='brick'?24:52)+fine*26+bevel*9;height=127+bevel*62+coarse*36+fine*25;tint=[1.03,1,.96]}
+  }else if(kind==='grass'){shade=197+large*9+coarse*13+fine*32;height=125+fine*48+coarse*25;tint=[1.03,1.05,.88]}
+  else if(kind==='asphalt'){shade=178+fine*44+coarse*21+large*18;height=125+fine*58;rough=246}
+  else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?40:0;height=seam?42:135+fine*25;rough=232}
+  else if(kind==='siding'){const joint=y%16;shade=220+fine*13+coarse*16-(joint===0?70:joint===1?30:0);height=joint===0?60:115+joint*5+fine*8;rough=216}
+  else if(kind==='roof'){const row=Math.floor(y/16),rx=(x+(row%2)*16)%32,ry=y%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
+  const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
+ }
+ return canvases.map((c,i)=>{c.getContext('2d')!.putImageData(images[i],0,0);const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=i===0?T.SRGBColorSpace:T.NoColorSpace;tex.anisotropy=8;return tex})
 }
 export function makeMaterials(){
- const standard=(kind:Kind,color:number,roughness=.9)=>new T.MeshStandardMaterial({map:texture(kind),color,roughness,side:T.DoubleSide})
- const wall=(kind:Kind)=>new T.MeshStandardMaterial({map:texture(kind),vertexColors:true,roughness:.88,side:T.DoubleSide})
- return {grass:standard('grass',0x637c43),asphalt:standard('asphalt',0x606064),concrete:standard('concrete',0xbfb6a2),park:standard('grass',0x799657),gravel:standard('concrete',0xaba08c),water:new T.MeshStandardMaterial({color:0x436e77,roughness:.31,metalness:.25,side:T.DoubleSide}),sandstone:wall('sandstone'),brick:wall('brick'),siding:wall('siding'),roof:wall('roof'),yellow:new T.MeshStandardMaterial({color:0xdec365,roughness:.9,side:T.DoubleSide}),white:new T.MeshStandardMaterial({color:0xdeddd1,roughness:.9,side:T.DoubleSide}),rail:new T.MeshStandardMaterial({color:0x49413a,roughness:.75,side:T.DoubleSide}),glass:new T.MeshStandardMaterial({color:0x273940,roughness:.19,metalness:.42}),frame:new T.MeshStandardMaterial({color:0xd8c7a8,roughness:.8}),door:new T.MeshStandardMaterial({color:0x51413b,roughness:.7}),metal:new T.MeshStandardMaterial({color:0x474c49,roughness:.5,metalness:.5})}
+ const maps=new Map<Kind,T.Texture[]>()
+ const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap,roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
+ const plain=(color:number,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
+ return {grass:material('grass',0x798852,true,.065),asphalt:material('asphalt',0x666567,false,.025),concrete:material('concrete',0xbeb5a4,false,.018),park:material('grass',0x839753,false,.08),gravel:material('concrete',0xa79c89,false,.035),water:plain(0x436e77,.31,.25),sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }

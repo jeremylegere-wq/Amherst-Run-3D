@@ -1,8 +1,16 @@
 # Amherst Run 3D
 
-**Milestone 01 — Downtown explorer (v0.1.0)**
+**Milestone 02 — Heritage district (v0.2.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
+
+## Current development preview
+
+Actual WebGL captures from v0.2.0 (not concept art).
+
+![Courthouse street-level view](docs/courthouse-preview.jpg)
+
+![Aerial view of the real downtown street grid](docs/aerial-preview.jpg)
 
 ## Start locally
 
@@ -39,6 +47,7 @@ npm run preview
 - WASD / up-down arrows: move; mouse or left-right arrows: look; Shift: faster movement.
 - **V** or **Aerial view**: survey the district, WASD to pan, drag to rotate and scroll to change height.
 - **R** or **Reset**: return to Victoria Square.
+- **Visit landmark**: jump to an unobstructed street-level view of any of six heritage buildings.
 - Lighting selector: clear day, golden hour, Maritime fog and blue hour.
 - On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
 - The map shows your orientation and approximate relative position. Data & credits explains sources and generation.
@@ -50,7 +59,11 @@ The initial scene is a 1.3 × 1.3 km district (1.69 km²) centred near Victoria 
 - Three.js WebGL 2 renderer, perspective walk and aerial cameras.
 - Real terrain elevations and building positions; procedural siding, brick, sandstone, shingle and surface textures.
 - Terrain-conforming roads, approximate sidewalks, road markings, lamps, and trees.
-- Directional shadow mapping, physically based materials, environment lighting and atmospheric fog/sky presets.
+- Directional shadow mapping, procedural albedo, roughness and height/bump maps, environment lighting, atmospheric fog and layered procedural clouds.
+- Six individually styled heritage profiles: courthouse, Old Post Office, First Baptist Church, Dominion Building, railway station and Trinity-St. Stephen’s United Church. Arched openings, window mullions, detailed stone courses, clock dials, columns, roof shapes, turrets and cornices are modeled as original mesh relief.
+- Victoria Square paths, benches and an interpretive cenotaph at the inherited memorial location. Paths and park furniture are illustrative, not surveyed.
+- Irregular tree canopies and varied foliage placement, still anchored to the original LiDAR-derived candidate locations.
+- Static viewpoints render on demand; active movement and changes in light or weather trigger new frames.
 - Instance-batched façade windows, trims, doors, trees and props.
 - Collision against building footprints, movement bounds and terrain-following camera.
 - A deterministic, offline data exporter for regenerating an editable district from the original project.
@@ -63,6 +76,7 @@ amherst-run-3d/
   scripts/export_world.py    # stdlib-only Python crop and conversion
   src/world.ts               # schema, height interpolation, spatial index
   src/geometry.ts            # procedural terrain, buildings, roofs, roads, instances
+  src/heritage.ts            # original heritage profiles, facade relief and landmark details
   src/materials.ts           # original repeatable surface textures and PBR materials
   src/main.ts                # renderer, lighting, controls, minimap, HUD
   src/style.css              # explorer interface
@@ -85,8 +99,8 @@ The source schema is the bridge between the existing Python geospatial pipeline 
 
 ## Development roadmap
 
-1. **M1: Downtown rendering foundation** — current release. Validate world scale, geographic alignment, scene loading and movement.
-2. **M2: Architectural and material fidelity** — use close-range reference photos and public heritage records to create original GLB models for the courthouse, old post office, First Baptist Church, Dominion Building, and train station; add physically based texture channels, detailed trim/arches, and better trees. Ground-truth location and scale.
+1. **M1: Downtown rendering foundation** — implemented v0.1.0. Real-world map alignment, geographic data conversion, exploration and movement.
+2. **M2: Architectural and material fidelity** — first pass implemented v0.2.0. Six original procedural heritage profiles guided by public heritage records, physically based texture channels, trim/arches, improved trees, and landmark navigation. Later refine these with close-range reference photos and hand-authored GLB meshes; these are not exact architectural models.
 3. **M3: Streaming** — 128–256 m chunks, per-chunk batches, LOD switching, visibility budgets, road/terrain seam handling, and asynchronous loading.
 4. **M4: Atmospheric world** — dynamic day/night, water reflections, clouds, wind, precipitation, environmental sounds and improved ambient occlusion.
 5. **M5: Town scale** — expand to the full map and surrounding landscape, including marsh/rail corridors and distant turbines. Reintroduce driving, traffic and game systems only after the visual/spatial renderer is stable.
@@ -94,7 +108,7 @@ The source schema is the bridge between the existing Python geospatial pipeline 
 
 ### Known limitations
 
-A pre-alpha rather than a photorealistic recreation: generalized building exteriors, window placement, roofs and vegetation models, including landmark towers, are approximations. Some custom buildings, original game edits (including road grading, custom-building additions and detailed landmarks), complex roof shapes, bridges, land cover, and full zoning rules have not yet been integrated. No on-foot interiors, driving mechanics, audio, full-town streaming, filmic post-processing or real baked global illumination yet. Real-world building heights and terrain are reused rather than hand-authored. Shadows are local; desktop performance and controller support need hardware testing.
+A pre-alpha rather than a photorealistic recreation: the six landmark profiles are distinguishable but still inferred geometry, not photogrammetry or measured elevations. Window counts, architectural proportions, facade orientation (estimated from nearby roads), roof caps, lighting, tower and monument shapes, and park furnishing are approximations. The source footprint and terrain are unchanged; inferred roof and tower geometry can extend above the LiDAR-derived massing. Ordinary buildings are still generalized. Some custom buildings, original game edits (including road grading, custom-building additions and detailed landmarks), complex roof shapes, bridges, land cover, and full zoning rules have not yet been integrated. No on-foot interiors, driving mechanics, audio, full-town streaming, filmic post-processing or real baked global illumination yet. Real-world building heights and terrain are reused rather than hand-authored. Shadows are local; desktop performance and controller support need hardware testing.
 
 ## GitHub repository and deployment
 
@@ -118,4 +132,4 @@ Geodata from the Amherst Run project (pinned commit above), itself derived from:
 - NRCan HRDEM LiDAR, NS-NSDNR_2020 (DTM, DSM/roof and tree heights), Open Government Licence – Canada.
 - Elevation elsewhere in upstream: Terrain Tiles / Mapzen, NRCan CDEM and SRTM.
 
-See DATA_CREDITS.md for the attribution and source links. Upstream project's MIT notice is retained in UPSTREAM_LICENSE.txt. No Tokyo Platform code, models, art, audio or textures are copied. New project source is provided under the repository's MIT licence; the geographic data and third-party dependencies retain their respective licences.
+See DATA_CREDITS.md for the attribution and source links, and HERITAGE_REFERENCES.md for the qualitative architectural references and modeling limitations. Upstream project's MIT notice is retained in UPSTREAM_LICENSE.txt. No Tokyo Platform code, models, art, audio or textures are copied. New project source is provided under the repository's MIT licence; the geographic data and third-party dependencies retain their respective licences.

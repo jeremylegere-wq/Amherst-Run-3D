@@ -1,6 +1,7 @@
 import * as T from 'three'
-import {type World,type Point,ground,center,SpatialIndex,seeded,distSegment} from './world.ts'
+import {type World,type Point,ground,center,SpatialIndex,seeded,distSegment,streetEdge} from './world.ts'
 import type {makeMaterials} from './materials.ts'
+import {Heritage,profileFor} from './heritage.ts'
 type V=[number,number,number]
 class Batch {
  p:number[]=[];uv:number[]=[];colors:number[]=[]
@@ -18,8 +19,9 @@ export function buildWorld(w:World,scene:T.Scene,materials:ReturnType<typeof mak
  const layer=new T.Group();scene.add(layer)
  const [x0,z0,x1,z1]=w.bounds
  const plane=new T.PlaneGeometry(x1-x0,z1-z0,Math.ceil((x1-x0)/5),Math.ceil((z1-z0)/5));plane.rotateX(-Math.PI/2)
- const pos=plane.attributes.position,uv=plane.attributes.uv
- for(let i=0;i<pos.count;i++){const x=pos.getX(i)+(x0+x1)/2,z=pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5)}
+ const pos=plane.attributes.position,uv=plane.attributes.uv,terrainColors:number[]=[]
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i)+(x0+x1)/2,z=pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5);const tint=.92+.05*Math.sin(x*.037+Math.cos(z*.026))+.04*Math.cos(z*.061+x*.019)+.04*Math.sin((x-z)*.011);terrainColors.push(tint,tint,tint*.99)}
+ plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
  plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.receiveShadow=true;layer.add(terrain)
  const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),roof:new Batch()}
  function surface(batch:Batch,p:Point[],offset:number,scale=4){for(const v of triangulate(p)){const a=v.map(i=>[p[i][0],g(...p[i])+offset,p[i][1]] as V);batch.tri(a[0],a[1],a[2],a.map(p=>flatUV(p,scale)),white)}}
@@ -39,20 +41,28 @@ export function buildWorld(w:World,scene:T.Scene,materials:ReturnType<typeof mak
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of w.rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}
- const frames:Inst[]=[],windows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
+ const heritage=new Heritage(), details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of w.buildings){const p=b.points;if(p.length<3)continue;const mid=center(p),base=g(...mid),floor=b.height,top=base+floor
  const wallKind=b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
+ const profile=profileFor(b);if(profile)col.setHex(profile.stone)
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
+ const front=profile?streetEdge(b,w):-1;
  const storeys=Math.min(5,Math.max(1,b.storeys||Math.round(floor/3.15)))
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
  const edgeBottom=Math.min(g(...a),g(...c),base)-.5;const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],top,c[1]],[a[0],top,a[1]]];wall.quad(v[0],v[1],v[2],v[3],[[0,0],[len/2,0],[len/2,(top-edgeBottom)/2],[0,(top-edgeBottom)/2]],col)
  const nx=dz/len*sign,nz=-dx/len*sign,ry=Math.atan2(nx,nz)
+ if(profile){heritage.facade(b,a,c,base,top,nx,nz,j===front);continue}
+ const central=Math.hypot(mid[0],mid[1])<235&&wallKind!=='siding'
+ if(central&&len>1.5){const trim=col.clone().lerp(new T.Color(0xc9bd9f),.65);details.push({p:[(a[0]+c[0])/2+nx*.11,top-.13,(a[1]+c[1])/2+nz*.11],s:[len,.25,.30],ry,color:trim});if(storeys>1)details.push({p:[(a[0]+c[0])/2+nx*.06,base+floor/storeys,(a[1]+c[1])/2+nz*.06],s:[len,.13,.18],ry,color:trim})}
  if(len>2.8){const n=Math.min(14,Math.max(1,Math.floor(len/3.2)));for(let k=0;k<n;k++){const f=(k+.5)/n;const x=a[0]+dx*f,z=a[1]+dz*f
  for(let s=0;s<storeys;s++){const h=base+(s+.54)*floor/storeys,wh=Math.min(1.5,floor/storeys*.57),ww=Math.min(1.25,len/n*.45)
- frames.push({p:[x+nx*.08,h,z+nz*.08],s:[ww+.18,wh+.19,.12],ry});windows.push({p:[x+nx*.15,h,z+nz*.15],s:[ww,wh,.05],ry})}
- if(j===0&&k===0&&floor>3){doors.push({p:[x+nx*.17,base+1.1,z+nz*.17],s:[1,2.15,.10],ry})}}}
+ const entry=j===0&&k===0&&s===0&&floor>3
+ if(entry){doors.push({p:[x+nx*.14,base+1.1,z+nz*.14],s:[1,2.15,.10],ry});continue}
+ frames.push({p:[x+nx*.08,h,z+nz*.08],s:[ww+.18,wh+.19,.12],ry});windows.push({p:[x+nx*.15,h,z+nz*.15],s:[ww,wh,.05],ry})
+ if(central){frames.push({p:[x+nx*.19,h,z+nz*.19],s:[.055,wh,.045],ry},{p:[x+nx*.19,h,z+nz*.19],s:[ww,.055,.045],ry});details.push({p:[x+nx*.12,h-wh/2-.065,z+nz*.12],s:[ww+.32,.12,.30],ry,color:col.clone().lerp(new T.Color(0xcab79a),.7)})}}
+ }}
  }
  // Preserve footprint triangulation, support measured quadrilateral gable and hip roof shapes.
  if(p.length===4&&b.roofHeight>.3&&b.roof!=='flat'){
@@ -63,16 +73,63 @@ export function buildWorld(w:World,scene:T.Scene,materials:ReturnType<typeof mak
  let q=midpoint(c[0],c[3]),s=midpoint(c[1],c[2]);if(b.roof==='hip'){const oldQ=q; q=[T.MathUtils.lerp(q[0],s[0],.23),q[1],T.MathUtils.lerp(q[2],s[2],.23)];s=[T.MathUtils.lerp(s[0],oldQ[0],.23),s[1],T.MathUtils.lerp(s[2],oldQ[2],.23)]}
  const roof=batches.roof;for(const v of [[c[0],c[1],s,q],[c[2],c[3],q,s]] as V[][])roof.quad(v[0],v[1],v[2],v[3],v.map(v=>flatUV(v,2)),roofColor)
  for(const v of [[c[3],c[0],q],[c[1],c[2],s]] as V[][])(b.roof==='hip'?roof:wall).tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),b.roof==='hip'?roofColor:col)
+ }else if(profile&&(profile.kind==='post'||profile.kind==='church')){
+ // Subdivide the footprint triangulation into a continuous, inferred pitched roof.
+ // Boundary vertices stay at the existing eaves; inner vertices rise toward the ridge.
+ const ridgeHeight=profile.kind==='post'?3.2:3.7, roof=batches.roof
+ const dist=(pt:Point)=>Math.min(...p.map((a,i)=>distSegment(pt[0],pt[1],a,p[(i+1)%p.length])))
+ const roofY=(pt:Point)=>top+Math.min(ridgeHeight,dist(pt)*.77)
+ const v=(pt:Point):V=>[pt[0],roofY(pt),pt[1]]
+ for(const tri of triangulate(p)){
+  const a=p[tri[0]],b=p[tri[1]],c=p[tri[2]],ab:Point=[(a[0]+b[0])/2,(a[1]+b[1])/2],bc:Point=[(b[0]+c[0])/2,(b[1]+c[1])/2],ca:Point=[(c[0]+a[0])/2,(c[1]+a[1])/2],m:Point=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3]
+  const ring=[a,ab,b,bc,c,ca];for(let i=0;i<6;i++){const q=[v(ring[i]),v(ring[(i+1)%6]),v(m)];roof.tri(q[0],q[1],q[2],q.map(v=>flatUV(v,2)),roofColor)}
+ }
  }else for(const tri of triangulate(p)){const v=tri.map(i=>[p[i][0],top,p[i][1]] as V);batches.roof.tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),roofColor)}
- if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
+ if(profile&&front>=0)heritage.roof(b,base,top,front)
+ else if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
  }
  for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]);mesh.castShadow=['sandstone','brick','siding','roof'].includes(kind);layer.add(mesh)}
  const box=new T.BoxGeometry(1,1,1),column=new T.CylinderGeometry(1,1,1,7)
  layer.add(instances(box,materials.frame,frames),instances(box,materials.glass,windows,false),instances(box,materials.door,doors),instances(column,materials.metal,lamps),instances(box,materials.metal,lampHeads),instances(box,new T.MeshStandardMaterial({roughness:.9}),towers),instances(new T.ConeGeometry(1,1,5),new T.MeshStandardMaterial({roughness:.9}),towerRoofs),instances(box,new T.MeshStandardMaterial({roughness:.7}),clockFaces))
- const trunks:Inst[]=[],leaves:Inst[]=[]
- for(const [x,z,h] of w.trees){if(index.blocked(x,z,1.1)||w.roads.some(rd=>rd.points.slice(1).some((p,i)=>distSegment(x,z,rd.points[i],p)<(rd.width||6)/2+.25)))continue;const y=g(x,z),wth=h*(.31+r()*.13)
- trunks.push({p:[x,y+h*.31,z],s:[Math.max(.065,h*.027),h*.62,Math.max(.065,h*.027)]})
- for(let i=0;i<3;i++){const c=new T.Color().setHSL(.22+r()*.07,.32+r()*.26,.24+r()*.16);leaves.push({p:[x+(r()-.5)*wth*.62,y+h*(.63+i*.09),z+(r()-.5)*wth*.62],s:[wth*.86,h*.43,wth*.88],ry:r()*Math.PI,color:c})}}
- layer.add(instances(column,new T.MeshStandardMaterial({color:0x5f4c3a,roughness:1}),trunks),instances(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({roughness:.94,flatShading:false}),leaves))
- return {index,trees:trunks.length,layer}
+ heritage.addTo(layer)
+ const benchSlats:Inst[]=[],benchLegs:Inst[]=[],memorial:Inst[]=[]
+ const square=w.parks.find(p=>p.name==='Victoria Square')
+ const monument=w.landmarks.find(p=>p.kind==='cenotaph')
+ if(square&&monument){
+  const {x,z}=monument,y=g(x,z)
+  // Path layout is illustrative, not survey data; monument location is inherited.
+  const paths:Point[][]=[[[x,z],[-17,-6],[-9,7]],[[x,z],[-24,-29]],[[x,z],[-53,-10],[-62,-6]]]
+  const pathBatch=new Batch();for(const path of paths)for(let i=1;i<path.length;i++)strip(pathBatch,path[i-1],path[i],1.7,.17)
+  disk(pathBatch,[x,z],3.5,.18);const mesh=pathBatch.mesh(materials.concrete);mesh.castShadow=false;layer.add(mesh)
+  const stone=new T.Color(0xa8a6a0)
+  for(const [i,sz] of [3.3,2.6,2.1,1.48].entries())memorial.push({p:[x,y+.16+i*.25,z],s:[sz,.25,sz],color:stone})
+  memorial.push({p:[x,y+2.28,z],s:[.82,2.65,.82],color:new T.Color(0xc0bbb0)},{p:[x,y+3.72,z],s:[1.03,.28,1.03],color:stone},{p:[x,y+4.04,z],s:[.73,.36,.73],color:stone})
+  for(const side of [-1,1])memorial.push({p:[x,y+1.85,z+side*.425],s:[.59,.97,.035],color:new T.Color(0x56534b)})
+  for(const [bx,bz,ry] of [[-26,-12,.35],[-44,-9,-.5],[-21,-23,.5],[-35,-25,-.3]]){if(index.blocked(bx,bz,1))continue;const by=g(bx,bz),at=(u:number,h:number,d:number):V=>[bx+Math.cos(ry)*u+Math.sin(ry)*d,by+h,bz-Math.sin(ry)*u+Math.cos(ry)*d]
+    for(let i=0;i<4;i++)benchSlats.push({p:at(0,.48,-.23+i*.14),s:[1.7,.065,.12],ry},{p:at(0,.65+i*.10,-.30),s:[1.7,.075,.07],ry})
+    for(const u of [-.67,.67])benchLegs.push({p:at(u,.26,0),s:[.075,.5,.55],ry},{p:at(u,.64,-.28),s:[.07,.74,.07],ry})
+  }
+  layer.add(instances(box,new T.MeshStandardMaterial({roughness:.86}),memorial),instances(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats),instances(box,materials.metal,benchLegs))
+ }
+ layer.add(instances(box,new T.MeshStandardMaterial({roughness:.89}),details))
+ const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[]
+ const bark=new T.MeshStandardMaterial({color:0x63533d,roughness:1})
+ // An irregular crown geometry is reused, with multi-scale colour and placement variation.
+ const crown=new T.IcosahedronGeometry(1,1),cp=crown.attributes.position
+ for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
+ crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
+ let treeCount=0
+ for(const [x,z,h] of w.trees){if(index.blocked(x,z,1.1)||w.roads.some(rd=>rd.points.slice(1).some((p,i)=>distSegment(x,z,rd.points[i],p)<(rd.width||6)/2+.25)))continue
+  treeCount++;const y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<.12
+  trunks.push({p:[x,y+h*.39,z],s:[Math.max(.065,h*.023),h*.78,Math.max(.065,h*.023)],ry:r()*6.28})
+  const count=dense?9:4,baseHue=.18+r()*.09,baseSat=.32+r()*.22,baseLight=.20+r()*.13
+  for(let i=0;i<count;i++){
+   const angle=i*2.399+r()*.5,lift=i===0?.86:.55+r()*.28,spread=i===0?0:radius*(.38+r()*.34),scale=radius*(.48+r()*.25),c=new T.Color().setHSL(baseHue+(r()-.5)*.024,baseSat,baseLight+(r()-.5)*.09)
+   leaves.push({p:[x+Math.cos(angle)*spread,y+h*lift,z+Math.sin(angle)*spread],s:conifer?[scale*.67,h*.20,scale*.67]:[scale,h*.19,scale*.95],ry:angle,color:c})
+  }
+  // Vertical branch stems support the lower crowns; extra geometry is limited to the central zone.
+  if(dense)for(let i=0;i<3;i++){const angle=i*2.094,rr=radius*.29;branches.push({p:[x+Math.cos(angle)*rr,y+h*.48,z+Math.sin(angle)*rr],s:[h*.009,h*.23,h*.009]})}
+ }
+ layer.add(instances(new T.CylinderGeometry(.56,1,1,8),bark,trunks),instances(column,bark,branches),instances(crown,new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves))
+ return {index,trees:treeCount,layer,heritage: w.buildings.filter(b=>profileFor(b)).length}
 }

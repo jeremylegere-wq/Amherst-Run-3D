@@ -22,3 +22,25 @@ export class SpatialIndex {
 }
 export function seeded(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 export async function loadWorld():Promise<World>{const r=await fetch(new URL('world/downtown.json',location.href));if(!r.ok)throw Error('World data unavailable: '+r.status);const w:World=await r.json();if(w.version!==1||w.terrain.heights.length!==w.terrain.nx*w.terrain.nz)throw Error('Invalid world data');return w}
+
+/** Estimate the street-facing edge from named roads and the measured footprint. */
+export function streetEdge(b:Building,world:World):number{
+ const scores=b.points.map((a,i)=>{const c=b.points[(i+1)%b.points.length],x=(a[0]+c[0])/2,z=(a[1]+c[1])/2,len=Math.hypot(c[0]-a[0],c[1]-a[1]);if(len<4)return Infinity
+  return Math.min(...world.roads.filter(r=>r.name).flatMap(r=>r.points.slice(1).map((v,j)=>distSegment(x,z,r.points[j],v))))-Math.min(len,25)*.16
+ })
+ return scores.indexOf(Math.min(...scores))
+}
+export function landmarkView(b:Building,world:World,index:SpatialIndex){
+ const p=b.points,area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0),sign=area>0?1:-1,front=streetEdge(b,world)
+ const edges=[front,...p.map((_,i)=>i).filter(i=>i!==front)]
+ for(const i of edges){const a=p[i],c=p[(i+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<4)continue
+  const mx=(a[0]+c[0])/2,mz=(a[1]+c[1])/2,nx=dz/len*sign,nz=-dx/len*sign
+  const silhouette=b.height+(b.tower?10:b.steeple==='twin'?7:b.steeple==='turret'?5:0)
+  for(const d of [Math.max(22,Math.min(47,silhouette*1.75)),30,22,17,12,8]){
+   const x=mx+nx*d,z=mz+nz*d;if(x<world.bounds[0]+2||x>world.bounds[2]-2||z<world.bounds[1]+2||z>world.bounds[3]-2)continue
+   let clear=true;for(let t=1;t<=d;t+=1.5){if(index.blocked(mx+nx*t,mz+nz*t,.35)){clear=false;break}}
+   if(clear&&!index.blocked(x,z))return {x,z,yaw:Math.atan2(x-mx,z-mz),pitch:Math.min(.32,Math.atan2(silhouette*.40,d))}
+  }
+ }
+ return null
+}
