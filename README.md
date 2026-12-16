@@ -1,0 +1,121 @@
+# Amherst Run 3D
+
+**Milestone 01 — Downtown explorer (v0.1.0)**
+
+An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
+
+## Start locally
+
+### Prebuilt release (no Node install required to play)
+
+If you downloaded the release archive containing `dist/`, serve it with Python and open http://127.0.0.1:8000:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+Use a current desktop browser with WebGL 2 support. Do not open `dist/index.html` directly from the file system.
+
+### Development
+
+Node.js 24 recommended; Node 22.13+ supported.
+
+```sh
+npm ci
+npm run dev
+```
+
+Vite prints the local development URL (normally http://127.0.0.1:5173).
+
+```sh
+npm test       # geographic data, terrain and collision, actual mesh generation
+npm run build  # strict TypeScript check and static production bundle
+npm run preview
+```
+
+## Controls
+
+- Click **Start exploring** (or the 3D scene) to capture the mouse; Escape releases it.
+- WASD / up-down arrows: move; mouse or left-right arrows: look; Shift: faster movement.
+- **V** or **Aerial view**: survey the district, WASD to pan, drag to rotate and scroll to change height.
+- **R** or **Reset**: return to Victoria Square.
+- Lighting selector: clear day, golden hour, Maritime fog and blue hour.
+- On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
+- The map shows your orientation and approximate relative position. Data & credits explains sources and generation.
+
+## What is implemented
+
+The initial scene is a 1.3 × 1.3 km district (1.69 km²) centred near Victoria Square. It contains a real 12.5 m elevation grid, 107 clipped road polylines, 1,008 building footprints (960 matched to measurements), 2,367 thinned candidate LiDAR tree locations (1,654 rendered after building/road clearance filtering), park and parking polygons, rail lines, and simplified landmark features. Geometry is generated from the pinned data at startup using metre-scale east/south coordinates.
+
+- Three.js WebGL 2 renderer, perspective walk and aerial cameras.
+- Real terrain elevations and building positions; procedural siding, brick, sandstone, shingle and surface textures.
+- Terrain-conforming roads, approximate sidewalks, road markings, lamps, and trees.
+- Directional shadow mapping, physically based materials, environment lighting and atmospheric fog/sky presets.
+- Instance-batched façade windows, trims, doors, trees and props.
+- Collision against building footprints, movement bounds and terrain-following camera.
+- A deterministic, offline data exporter for regenerating an editable district from the original project.
+
+## Architecture
+
+```
+amherst-run-3d/
+  public/world/downtown.json  # pinned derived geographic snapshot
+  scripts/export_world.py    # stdlib-only Python crop and conversion
+  src/world.ts               # schema, height interpolation, spatial index
+  src/geometry.ts            # procedural terrain, buildings, roofs, roads, instances
+  src/materials.ts           # original repeatable surface textures and PBR materials
+  src/main.ts                # renderer, lighting, controls, minimap, HUD
+  src/style.css              # explorer interface
+  tests/world.test.mjs       # source/data and actual finite geometry tests
+```
+
+### Rebuild the geographic snapshot
+
+Obtain the original Amherst Run repository at commit
+[`34720da800c454ff1cad3612447b27c8c79a8eac`](https://github.com/jeremylegere-wq/amherst-run/tree/34720da800c454ff1cad3612447b27c8c79a8eac).
+No changes on the upstream repository are required.
+
+```sh
+python3 scripts/export_world.py --source /path/to/amherst-run/data
+```
+
+The exporter reads roads, footprints, LiDAR heights, map edits, parking and the compressed terrain/tree grids, crops and recentres geometry, and creates a standalone JSON snapshot. Shapes near the edges can extend past the clip rectangle; pedestrian movement is constrained to the declared bounds. The browser needs no live map service, GIS library, API key or external textures.
+
+The source schema is the bridge between the existing Python geospatial pipeline and later streaming/GLB tools; it does **not** consume the native AMR1 file yet. For a larger world, introduce a versioned manifest, spatial tiles and more efficient asset formats before expanding the radius.
+
+## Development roadmap
+
+1. **M1: Downtown rendering foundation** — current release. Validate world scale, geographic alignment, scene loading and movement.
+2. **M2: Architectural and material fidelity** — use close-range reference photos and public heritage records to create original GLB models for the courthouse, old post office, First Baptist Church, Dominion Building, and train station; add physically based texture channels, detailed trim/arches, and better trees. Ground-truth location and scale.
+3. **M3: Streaming** — 128–256 m chunks, per-chunk batches, LOD switching, visibility budgets, road/terrain seam handling, and asynchronous loading.
+4. **M4: Atmospheric world** — dynamic day/night, water reflections, clouds, wind, precipitation, environmental sounds and improved ambient occlusion.
+5. **M5: Town scale** — expand to the full map and surrounding landscape, including marsh/rail corridors and distant turbines. Reintroduce driving, traffic and game systems only after the visual/spatial renderer is stable.
+6. **M6: Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+
+### Known limitations
+
+A pre-alpha rather than a photorealistic recreation: generalized building exteriors, window placement, roofs and vegetation models, including landmark towers, are approximations. Some custom buildings, original game edits (including road grading, custom-building additions and detailed landmarks), complex roof shapes, bridges, land cover, and full zoning rules have not yet been integrated. No on-foot interiors, driving mechanics, audio, full-town streaming, filmic post-processing or real baked global illumination yet. Real-world building heights and terrain are reused rather than hand-authored. Shadows are local; desktop performance and controller support need hardware testing.
+
+## GitHub repository and deployment
+
+This project is maintained separately from the original Amherst Run game at
+[Amherst-Run-3D](https://github.com/jeremylegere-wq/Amherst-Run-3D).
+
+```sh
+git clone https://github.com/jeremylegere-wq/Amherst-Run-3D.git
+cd Amherst-Run-3D
+npm ci
+npm run dev
+```
+
+The build/test workflow validates every push. For GitHub Pages, enable **Settings → Pages → Source → GitHub Actions** and run the manually triggered **Deploy Amherst Run 3D** workflow when you're ready to publish. The production site is a static build; no map API keys or runtime backend are required.
+
+## Credits and licences
+
+Geodata from the Amherst Run project (pinned commit above), itself derived from:
+- © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) — Open Database Licence (ODbL), preserved in derived geographic data.
+- Nova Scotia Road Network, Open Government Licence – Nova Scotia.
+- NRCan HRDEM LiDAR, NS-NSDNR_2020 (DTM, DSM/roof and tree heights), Open Government Licence – Canada.
+- Elevation elsewhere in upstream: Terrain Tiles / Mapzen, NRCan CDEM and SRTM.
+
+See DATA_CREDITS.md for the attribution and source links. Upstream project's MIT notice is retained in UPSTREAM_LICENSE.txt. No Tokyo Platform code, models, art, audio or textures are copied. New project source is provided under the repository's MIT licence; the geographic data and third-party dependencies retain their respective licences.
