@@ -11,6 +11,7 @@ import {createSky,createRain,lampPool,applyAtmosphere,animateEnvironment} from '
 import {AmbientAudio} from './ambient-audio.ts'
 import {regionalLandmarks} from './regional-landmarks.ts'
 import {footprintArea} from './architecture.ts'
+import {Presentation,visualStyle,type RenderMetrics} from './presentation.ts'
 import './style.css'
 
 const el=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
@@ -21,6 +22,8 @@ async function boot(){
  el('loadtext').textContent='Building the continuous terrain and street grid…'
  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06
  renderer.outputColorSpace=T.SRGBColorSpace
+ const presentation=new Presentation(renderer);let style=visualStyle(null),metrics:RenderMetrics|undefined
+ try{style=visualStyle(localStorage.getItem('amherst-visual-style'))}catch{}
  const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.04);scene.environment=env.texture;scene.environmentIntensity=.25;room.dispose();pmrem.dispose()
  const g=(x:number,z:number)=>ground(world.terrain,x,z)
  const sky=createSky(),rain=createRain();scene.add(sky,rain)
@@ -35,7 +38,7 @@ async function boot(){
   attach:(group)=>sectors.add(group),
   dispose:(group)=>disposeTile(group,materials)
  })
- window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
+ window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
  const keys=new Set<string>(),pos=new T.Vector3();let lastShadowX=Infinity,lastShadowZ=Infinity
@@ -56,6 +59,8 @@ async function boot(){
  motionToggle.onchange=()=>{motion=motionToggle.checked;forceAtmosphere=true}
  cycleToggle.onchange=()=>{cycle=cycleToggle.checked;forceAtmosphere=true}
  soundButton.onclick=async()=>{soundButton.disabled=true;const wasOn=soundButton.getAttribute('aria-pressed')==='true',enabled=await audio.toggle();soundButton.textContent=enabled?'Sound on':'Sound off';soundButton.title=!wasOn&&!enabled?'Audio unavailable; try again in a Web Audio capable browser.':'';soundButton.setAttribute('aria-pressed',String(enabled));soundButton.disabled=false}
+ const styleSelect=el<HTMLSelectElement>('render-style');styleSelect.value=style
+ styleSelect.onchange=()=>{style=visualStyle(styleSelect.value);try{localStorage.setItem('amherst-visual-style',style)}catch{}forceAtmosphere=true;styleSelect.blur();keys.clear()}
  refreshControls()
  const setMode=(v:Mode)=>{mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix();el('mode').textContent=v==='walk'?'Aerial view':'Street view';if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}else{pitch=-.02;if(index.blocked(x,z)){const ox=x,oz=z;let found=false;for(let a=1;a<=30&&!found;a++){for(let n=0;n<16;n++){const px=ox+Math.cos(n*Math.PI/8)*a,pz=oz+Math.sin(n*Math.PI/8)*a;if(!index.blocked(px,pz)&&px>world.bounds[0]+2&&px<world.bounds[2]-2&&pz>world.bounds[1]+2&&pz<world.bounds[3]-2){x=px;z=pz;found=true;break}}}if(!found)reset()}followY=g(x,z)+1.7};crosshair.hidden=v!=='walk'||!started;el('hint').textContent=v==='walk'?'WASD · Mouse to look · Shift run · V aerial view · Esc release':'WASD pan · Drag to rotate · Scroll to zoom · V street view'}
  const visit=el<HTMLSelectElement>('landmark')
@@ -129,11 +134,11 @@ async function boot(){
  const sunShadows=sample.intensity>.18
  if(sun.castShadow!==sunShadows){sun.castShadow=sunShadows;dirty=true}
  if(Math.hypot(x-lastShadowX,z-lastShadowZ)>12||!Number.isFinite(lastShadowX)||lastLightDirection.distanceToSquared(sample.lightDirection)>.0004){sun.target.position.set(x,g(x,z),z);sun.position.copy(sun.target.position).addScaledVector(sample.lightDirection,188);sun.target.updateMatrixWorld();lastLightDirection.copy(sample.lightDirection);lastShadowX=x;lastShadowZ=z;sun.shadow.needsUpdate=sunShadows;dirty=true}
- if(dirty||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){renderer.render(scene,camera);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
+ if(dirty||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
  if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();audio.update(climate.wind,climate.rain,sample.night,mode==='aerial');if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
  el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
  const stream=el('stream');stream.textContent=stats.errors?`Retrying ${stats.errors} sector(s) · ${stats.loaded}/${stats.wanted}`:`${stats.loaded}/${stats.wanted} sectors · ${stats.near} detailed`;stream.title=`Near ${stats.near} · Mid ${stats.mid} · Far ${stats.far} · ${stats.pending} pending`
- canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(renderer.info.render.triangles);canvas.dataset.calls=String(renderer.info.render.calls)
+ canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
  canvas.dataset.hour=hour.toFixed(3);canvas.dataset.weather=weather;canvas.dataset.weatherBlend=blend.toFixed(2);canvas.dataset.sunElevation=sample.direction.y.toFixed(3);canvas.dataset.night=sample.night.toFixed(3);canvas.dataset.rain=String(rain.visible);canvas.dataset.wetness=climate.wet.toFixed(2);canvas.dataset.motionTime=motionTime.toFixed(3);canvas.dataset.lamps=String(activeLamps);canvas.dataset.sound=String(audio.playing)}
  requestAnimationFrame(frame)}
  requestAnimationFrame(frame)

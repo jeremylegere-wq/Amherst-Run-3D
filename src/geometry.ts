@@ -3,7 +3,7 @@ import {type World,type Overview,type Building,type Tree,type Point,ground,cente
 import type {makeMaterials} from './materials.ts'
 import {Heritage,profileFor} from './heritage.ts'
 import type {Lod,TilePayload} from './tiles.ts'
-import {architectureFor,facingEdge,facadeOpenings,entrancePath} from './architecture.ts'
+import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} from './architecture.ts'
 import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
 type V=[number,number,number]
@@ -91,6 +91,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     const doorColor=new T.Color(o.kind==='garage'?0x969d99:arch.kind==='house'?(featureSeed(...mid,649)%3===0?0x4b635a:0x745448):0x505c5c)
     details.push({...item,color:doorColor})
     if(lod==='near'&&o.kind==='garage')for(let h=-o.h/2+.25;h<o.h/2;h+=.4)detail(u,y+h,.21,[o.w,.024,.025],new T.Color(0x66716f))
+    // Visual interpretation only: short loading/service surfaces for source-tagged buildings.
+    if(lod==='near'&&frontWall&&roadIndex&&local?.cellBounds&&arch.basis==='source-tag'&&['industrial','commercial'].includes(arch.kind)){
+     const q=at(u,0,.55),start:Point=[q[0],q[2]],width=arch.kind==='industrial'?Math.min(o.w+.6,5):Math.min(2.2,len*.6),bounds=local.cellBounds
+     const approach=serviceApproach(start,[nx,nz],width,(x,z)=>roadIndex.clearance(x,z,40),(x,z)=>x<bounds[0]+.2||z<bounds[1]+.2||x>bounds[2]-.2||z>bounds[3]-.2||index.blocked(x,z,.25)||(local.water??[]).some(p=>inPolygon(x,z,p.points))||Math.abs(g(x,z)-g(...start))>1.6||local.trees.some(p=>Math.hypot(p[0]-x,p[1]-z)<.65))
+     if(approach)strip(arch.kind==='industrial'?batches.gravel:batches.concrete,approach[0],approach[1],width,.12)
+    }
     if(lod==='near'&&o.kind==='door'){
      detail(u+o.w*.31,y-.1,.235,[.055,.065,.07],new T.Color(0xb7a06a))
      // Inferred front entrance decoration only where there is outdoor clearance.

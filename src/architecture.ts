@@ -66,3 +66,26 @@ export function entrancePath(start:Point,normal:Point,clearance:(x:number,z:numb
  }
  return null
 }
+
+/** Bounded illustrative service apron. Check the entire strip at half-metre intervals,
+ * never cross the road, and reject a route that turns away from a nearby verge.
+ * A shorter local hardstand is allowed when the road is out of reach.
+ */
+export function serviceApproach(start:Point,normal:Point,width:number,clearance:(x:number,z:number)=>number,blocked:(x:number,z:number)=>boolean,max=18):Point[]|null{
+ const tangent:Point=[-normal[1],normal[0]],n=Math.max(2,Math.ceil(width/.5))
+ const row=(d:number)=>Array.from({length:n+1},(_,i):Point=>{const u=width*(i/n-.5);return [start[0]+normal[0]*d+tangent[0]*u,start[1]+normal[1]*d+tangent[1]*u]})
+ const first=clearance(...start);if(first<.9)return null
+ let accepted=0
+ for(let d=0;d<=max;d+=.5){
+  const points=row(d)
+  if(points.some(p=>blocked(...p)||clearance(...p)<.85))break
+  accepted=d
+  const c=clearance(start[0]+normal[0]*d,start[1]+normal[1]*d)
+  if(c<1.7||d>=4.5&&c>=first-.3)break
+ }
+ if(accepted<1.5)return null
+ // If unable to reach a verge, do not invent a long driveway.
+ const end:Point=[start[0]+normal[0]*accepted,start[1]+normal[1]*accepted]
+ const length=clearance(...end)<2.5?accepted:Math.min(accepted,4.5)
+ return [start,[start[0]+normal[0]*length,start[1]+normal[1]*length]]
+}
