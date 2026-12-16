@@ -1,6 +1,6 @@
 import {center,featureSeed,seeded,type Building,type Footprint,type Point,RoadIndex} from './world.ts'
 export type BuildingKind='house'|'outbuilding'|'industrial'|'commercial'|'civic'|'generic'
-export type Architecture={kind:BuildingKind;basis:'source-tag'|'geometry';variant:'clapboard'|'traditional'|'cottage'|'metal'|'storefront'|'plain';wallColor:number;roofColor:number;trimColor:number;storeys:number;shutters:boolean;porch:boolean;chimney:boolean}
+export type Architecture={kind:BuildingKind;basis:'source-tag'|'source-name'|'geometry';variant:'clapboard'|'traditional'|'cottage'|'metal'|'storefront'|'plain';wallColor:number;roofColor:number;trimColor:number;storeys:number;shutters:boolean;porch:boolean;chimney:boolean}
 export function footprintArea(p:Point[]){return Math.abs(p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0))/2}
 export function classifyBuilding(b:Building):{kind:BuildingKind;basis:Architecture['basis']}{
  const type=b.buildingType||'yes',a=footprintArea(b.points),tag=(kind:BuildingKind)=>({kind,basis:'source-tag' as const})
@@ -9,6 +9,9 @@ export function classifyBuilding(b:Building):{kind:BuildingKind;basis:Architectu
  if(['industrial','warehouse'].includes(type))return tag('industrial')
  if(['commercial','retail'].includes(type)||['restaurant','cafe','fast_food','bank','pub','fuel'].includes(b.amenity||''))return tag('commercial')
  if(['house','residential','apartments','semidetached_house','static_caravan'].includes(type))return tag('house')
+ // A small explicit list of names from the pinned map, not current occupancy or inferred zoning.
+ if(["Dayle's Dept. Store",'Amherst Shopping Centre','Amherst Town Square','Centennial Plaza'].includes(b.name??''))return {basis:'source-name',kind:'commercial'}
+ if(['Four Fathers Memorial Library','County Museum','Amherst Fire Department','Spring Street Academy','E.B. Chandler Junior High School'].includes(b.name??''))return {basis:'source-name',kind:'civic'}
  return {basis:'geometry',kind:a<32&&b.height<5?'outbuilding':a<420&&b.height<10.8&&b.roof!=='flat'?'house':'generic'}
 }
 const pick=<A>(a:A[],r:()=>number)=>a[Math.floor(r()*a.length)]

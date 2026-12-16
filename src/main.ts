@@ -12,6 +12,10 @@ import {AmbientAudio} from './ambient-audio.ts'
 import {regionalLandmarks} from './regional-landmarks.ts'
 import {footprintArea} from './architecture.ts'
 import {Presentation,visualStyle,type RenderMetrics} from './presentation.ts'
+import {ObstacleIndex,walkStep,findClear,type Obstacle} from './collision.ts'
+import {buildGuide} from './guide.ts'
+import {GuideUI} from './guide-ui.ts'
+import {crossingsFor} from './railway.ts'
 import './style.css'
 
 const el=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
@@ -29,19 +33,22 @@ async function boot(){
  const sky=createSky(),rain=createRain();scene.add(sky,rain)
  const sun=new T.DirectionalLight(0xffddb0,2.9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-100,right:100,top:100,bottom:-100,near:1,far:400});sun.shadow.bias=-.00014;sun.shadow.normalBias=.09;sun.shadow.autoUpdate=false;scene.add(sun,sun.target)
  const moon=new T.DirectionalLight(0xa9c5ff,.15),ambient=new T.HemisphereLight(0xc4d8e5,0x6d6655,1.4);scene.add(ambient,moon)
- const materials=makeMaterials(),index=new SpatialIndex(world.buildings)
- const baseWorld=buildBase(world,materials,index);scene.add(baseWorld);const audio=new AmbientAudio(),roadIndex=new RoadIndex(world.roads),regional=regionalLandmarks(world);scene.add(regional.group)
+ const materials=makeMaterials(),index=new SpatialIndex(world.buildings),waterIndex=new SpatialIndex(world.water),obstacles=new ObstacleIndex()
+ const register=(group:T.Group)=>{const props:Obstacle[]=[];group.traverse(o=>{if(Array.isArray(o.userData.obstacles))props.push(...o.userData.obstacles)});obstacles.set(group,props)}
+ const baseWorld=buildBase(world,materials,index);scene.add(baseWorld);register(baseWorld);const audio=new AmbientAudio(),roadIndex=new RoadIndex(world.roads),regional=regionalLandmarks(world);scene.add(regional.group)
+ const inside=(x:number,z:number)=>x>world.bounds[0]+2&&x<world.bounds[2]-2&&z>world.bounds[1]+2&&z<world.bounds[3]-2
+ const blocked=(x:number,z:number)=>!inside(x,z)||index.blocked(x,z,.3)||obstacles.blocked(x,z)||(waterIndex.blocked(x,z,.32)&&!roadIndex.blocked(x,z))
  const sectors=new T.Group();sectors.name='Streamed sectors';scene.add(sectors);const streetlights=lampPool(sectors,scene)
  const streamer=new ChunkManager(manifest.tiles,{
   fetch:(desc,signal)=>fetchTile(url,desc,signal),
   build:(tile,lod)=>buildTile(world,tile,materials,index,lod),
-  attach:(group)=>sectors.add(group),
-  dispose:(group)=>disposeTile(group,materials)
+  attach:(group)=>{sectors.add(group);register(group)},
+  dispose:(group)=>{obstacles.remove(group);disposeTile(group,materials)}
  })
  window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
- const keys=new Set<string>(),pos=new T.Vector3();let lastShadowX=Infinity,lastShadowZ=Infinity
+ const keys=new Set<string>(),pos=new T.Vector3(),places=buildGuide(world),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity
  const lastLightDirection=new T.Vector3(),latitude=world.source.origin[0]
  let hour=18.15,climate={...climates.clear},climateFrom=climate,blend=1,cycle=false,motion=!matchMedia('(prefers-reduced-motion: reduce)').matches,motionTime=0
  let sample=sampleAtmosphere(hour,latitude,climate),atmosphereDirty=true,forceAtmosphere=true,lastAtmosphere=0,lastVisualRender=0,activeLamps=0
@@ -62,7 +69,13 @@ async function boot(){
  const styleSelect=el<HTMLSelectElement>('render-style');styleSelect.value=style
  styleSelect.onchange=()=>{style=visualStyle(styleSelect.value);try{localStorage.setItem('amherst-visual-style',style)}catch{}forceAtmosphere=true;styleSelect.blur();keys.clear()}
  refreshControls()
- const setMode=(v:Mode)=>{mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix();el('mode').textContent=v==='walk'?'Aerial view':'Street view';if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}else{pitch=-.02;if(index.blocked(x,z)){const ox=x,oz=z;let found=false;for(let a=1;a<=30&&!found;a++){for(let n=0;n<16;n++){const px=ox+Math.cos(n*Math.PI/8)*a,pz=oz+Math.sin(n*Math.PI/8)*a;if(!index.blocked(px,pz)&&px>world.bounds[0]+2&&px<world.bounds[2]-2&&pz>world.bounds[1]+2&&pz<world.bounds[3]-2){x=px;z=pz;found=true;break}}}if(!found)reset()}followY=g(x,z)+1.7};crosshair.hidden=v!=='walk'||!started;el('hint').textContent=v==='walk'?'WASD · Mouse to look · Shift run · V aerial view · Esc release':'WASD pan · Drag to rotate · Scroll to zoom · V street view'}
+ const setMode=(v:Mode)=>{
+  mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix();el('mode').textContent=v==='walk'?'Aerial view':'Street view'
+  if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}
+  else{pitch=-.02;const clear=findClear([x,z],blocked);if(clear){[x,z]=clear;followY=g(x,z)+1.72}else reset()}
+  crosshair.hidden=v!=='walk'||!started;el('hint').textContent=v==='walk'?'WASD · Mouse to look · E discover · J field guide · V aerial':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
+ }
+
  const visit=el<HTMLSelectElement>('landmark')
  for(const name of heritageNames){const building=world.buildings.find(b=>b.name===name);if(!building)continue;const viewpoint=landmarkView(building,world,index);if(!viewpoint)continue;const option=document.createElement('option');option.value=name;option.textContent=name==='Station'?'Railway Station':name;visit.append(option)}
  const scenic=new Map<string,NonNullable<ReturnType<typeof landmarkView>>>()
@@ -71,6 +84,14 @@ async function boot(){
   const candidates=world.buildings.filter(b=>b.buildingType===tag&&!b.landmark&&footprintArea(b.points)>(tag==='house'?55:180)&&b.points.length>=4&&Math.hypot(...center(b.points))>(tag==='house'?420:900)&&roadIndex.distance(...center(b.points),100,true)<55).sort((a,b)=>Math.hypot(...center(a.points))-Math.hypot(...center(b.points)))
   for(const b of candidates.slice(0,15)){const v=landmarkView(b,world,index);if(!v||roadIndex.distance(v.x,v.z,100,true)>24)continue;scenic.set(tag,{...v,yaw:v.yaw+(tag==='house'?.38:-.42)});const option=document.createElement('option');option.value='scene:'+tag;option.textContent=label+' · '+(roadIndex.nearest(v.x,v.z,80)||'Amherst');visit.append(option);break}
  }
+ // Guided travel for named source buildings and a mapped rail intersection.
+ for(const label of ["Dayle's Dept. Store",'Four Fathers Memorial Library','County Museum','Amherst Stadium']){
+  const b=world.buildings.find(b=>b.name===label),v=b?landmarkView(b,world,index):null;if(!v)continue
+  scenic.set(label,v);const option=document.createElement('option');option.value='scene:'+label;option.textContent=label;visit.append(option)
+ }
+ const crossing=crossingsFor(world).find(c=>c.name==='Victoria St W')
+ if(crossing){for(const d of [19,-19,27,-27]){const cx=crossing.x+crossing.road[0]*d,cz=crossing.z+crossing.road[1]*d;if(blocked(cx,cz))continue
+  scenic.set('rail',{x:cx,z:cz,yaw:Math.atan2(cx-crossing.x,cz-crossing.z),pitch:-.12});const option=document.createElement('option');option.value='scene:rail';option.textContent='Railway · Victoria St W';visit.append(option);break}}
  const jump=(a:number,b:number)=>{document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const turbines=world.landmarks.filter(l=>l.kind==='turbine').sort((a,b)=>a.x-b.x),border=world.landmarks.find(l=>l.kind==='lighthouse')
  const destinations=new Map<string,Point>()
@@ -83,7 +104,7 @@ async function boot(){
  canvas.addEventListener('click',()=>{if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
  el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Heritage-specific buildings',world.buildings.filter(b=>heritageNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
- document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='walk'?'aerial':'walk')}if(e.code==='KeyR'&&!e.repeat)reset()})
+ document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='walk'?'aerial':'walk')}if(e.code==='KeyR'&&!e.repeat)reset()})
  document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear()})
  function look(dx:number,dy:number){yaw-=dx*.0022;pitch=T.MathUtils.clamp(pitch-dy*.0022,-1.42,1.35)}
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&mode==='walk')look(e.movementX,e.movementY)})
@@ -103,6 +124,9 @@ async function boot(){
    bc.beginPath();p.points.forEach((a,i)=>i?bc.lineTo(mx(a[0]),mz(a[1])):bc.moveTo(mx(a[0]),mz(a[1])))
    if(p.kind==='road'){bc.strokeStyle='#425049';bc.lineWidth=Math.max(region?.4:.8,('width' in p?Number(p.width):6)*mapScale);bc.stroke()}else{bc.closePath();bc.fillStyle=p.kind==='water'?'#648995':p.kind==='park'?'#567a4d':p.kind==='landmark'?'#a67858':'#d8cbb1';bc.fill()}
   }
+  bc.strokeStyle='#645343';bc.lineWidth=region?.55:1.25
+  for(const rail of world.rails){bc.beginPath();rail.forEach((p,i)=>i?bc.lineTo(mx(p[0]),mz(p[1])):bc.moveTo(mx(p[0]),mz(p[1])));bc.stroke()}
+  if(!region)for(const p of places){bc.fillStyle='#f0d5a1';bc.beginPath();bc.arc(mx(p.point[0]),mz(p.point[1]),2.2,0,Math.PI*2);bc.fill()}
   if(region)for(const l of world.landmarks){if(l.kind==='cenotaph')continue;bc.fillStyle=l.kind==='turbine'?'#e4d5bd':'#f3bc6f';bc.beginPath();bc.arc(mx(l.x),mz(l.z),l.kind==='turbine'?1.3:3,0,Math.PI*2);bc.fill()}
   lastMapX=x;lastMapZ=z;el('map-scale').textContent=region?'17.7 km':'1.3 km'
  }
@@ -114,15 +138,15 @@ async function boot(){
  const resize=()=>{dirty=true;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  window.addEventListener('resize',resize);resize();syncFog()
  function frame(now:number){const elapsed=Math.min(.25,Math.max(0,(now-previous)/1000)),dt=Math.min(.05,elapsed);previous=now
- const active=started&&!credits.open&&!document.hidden
+ const active=started&&!credits.open&&!guide.dialog.open&&!document.hidden
  if(active&&motion)motionTime+=elapsed
  if(active&&cycle){hour=advanceHour(hour,elapsed);atmosphereDirty=true}
  if(blend<1){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
- if(started&&!credits.open&&panel.hidden){const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
+ if(started&&!credits.open&&!guide.dialog.open&&panel.hidden){const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
  if(keys.has('ArrowLeft'))yaw+=dt*1.35;if(keys.has('ArrowRight'))yaw-=dt*1.35
  const n=Math.hypot(forward,side)||1,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
- if(boundary(x+dx,z)&&(mode==='aerial'||!index.blocked(x+dx,z)))x+=dx
- if(boundary(x,z+dz)&&(mode==='aerial'||!index.blocked(x,z+dz)))z+=dz}
+ if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}[x,z]=walkStep([x,z],[dx,dz],blocked)}
+ else{if(boundary(x+dx,z))x+=dx;if(boundary(x,z+dz))z+=dz}}
  followY=T.MathUtils.lerp(followY,g(x,z)+1.72,1-Math.exp(-dt*12));pos.set(x,mode==='walk'?followY:g(x,z)+flyY,z);camera.position.copy(pos);camera.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(camera.position)
  if(streamer.update(x,z,mode==='aerial'?flyY:0,mode,now)){dirty=true;sun.shadow.needsUpdate=true;streetlights.refresh()}
  const stats=streamer.stats()
@@ -135,10 +159,12 @@ async function boot(){
  if(sun.castShadow!==sunShadows){sun.castShadow=sunShadows;dirty=true}
  if(Math.hypot(x-lastShadowX,z-lastShadowZ)>12||!Number.isFinite(lastShadowX)||lastLightDirection.distanceToSquared(sample.lightDirection)>.0004){sun.target.position.set(x,g(x,z),z);sun.position.copy(sun.target.position).addScaledVector(sample.lightDirection,188);sun.target.updateMatrixWorld();lastLightDirection.copy(sample.lightDirection);lastShadowX=x;lastShadowZ=z;sun.shadow.needsUpdate=sunShadows;dirty=true}
  if(dirty||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
- if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();audio.update(climate.wind,climate.rain,sample.night,mode==='aerial');if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
- el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
+ if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();audio.update(climate.wind,climate.rain,sample.night,mode==='aerial');if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
+ if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
+ el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
  const stream=el('stream');stream.textContent=stats.errors?`Retrying ${stats.errors} sector(s) · ${stats.loaded}/${stats.wanted}`:`${stats.loaded}/${stats.wanted} sectors · ${stats.near} detailed`;stream.title=`Near ${stats.near} · Mid ${stats.mid} · Far ${stats.far} · ${stats.pending} pending`
- canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
+ canvas.dataset.obstacles=String(obstacles.count);canvas.dataset.discoveries=String(guide.count);canvas.dataset.nearPlace=guide.near?.id??'';canvas.dataset.waypoint=guide.waypoint?.id??'';canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
  canvas.dataset.hour=hour.toFixed(3);canvas.dataset.weather=weather;canvas.dataset.weatherBlend=blend.toFixed(2);canvas.dataset.sunElevation=sample.direction.y.toFixed(3);canvas.dataset.night=sample.night.toFixed(3);canvas.dataset.rain=String(rain.visible);canvas.dataset.wetness=climate.wet.toFixed(2);canvas.dataset.motionTime=motionTime.toFixed(3);canvas.dataset.lamps=String(activeLamps);canvas.dataset.sound=String(audio.playing)}
  requestAnimationFrame(frame)}
  requestAnimationFrame(frame)

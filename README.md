@@ -1,12 +1,20 @@
 # Amherst Run 3D
 
-**Milestone 06.1 — Cinematic and retro presentation (v0.6.1)**
+**Milestone 07 — Place recognition and interaction (v0.7.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
 
-Actual WebGL development captures from v0.6.1 (not concept art). Cinematic and Retro 2000 render the same Amherst courthouse and underlying geography independently of weather and solar time. Compare with the Natural mode in the explorer.
+Actual WebGL development captures from v0.7.0 (not concept art):
+
+![Named commercial streetscape](docs/m7-dayle.jpg)
+
+![Field guide and waypoint selection](docs/m7-guide.jpg)
+
+![Railway intersection details](docs/m7-rail.jpg)
+
+Earlier v0.6.1 presentation captures: Cinematic and Retro 2000 render the same Amherst courthouse and underlying geography independently of weather and solar time. Compare with the Natural mode in the explorer.
 
 ![Cinematic courthouse](docs/m61-cinematic.jpg)
 
@@ -58,8 +66,9 @@ npm run preview
 - WASD / up-down arrows: move; mouse or left-right arrows: look; Shift: faster movement.
 - **V** or **Aerial view**: survey Amherst and its surroundings, WASD to pan, drag to rotate and scroll to change height.
 - **R** or **Reset**: return to Victoria Square.
-- **Travel to landmark**: visit six heritage buildings, a residential street and an industrial streetscape in street view or the border welcome centre and two wind farms by aerial view.
+- **Travel to landmark**: visit six heritage buildings, named civic/commercial destinations, Victoria Street West railway, residential and industrial street views, or the border welcome centre and two wind farms by aerial view.
 - **Visual style**: Cinematic (default), Retro 2000 or Natural; change at any location without reloading the world. The choice persists locally.
+- **Field guide** (**J**): browse 18 mapped places, select a waypoint, and press **E** or tap the nearby place button in street view to record a visit. Visits persist locally. Waypoints indicate straight-line direction, not navigation routes.
 - **Atmosphere**: set simulated local solar time with a slider or Dawn / Noon / Sunset / Night shortcuts; independently choose Clear, Overcast, Maritime fog or Rain. Enable **Advance time** for an accelerated 24-hour cycle (four real minutes at normal active frame timing), toggle visual motion, and opt into original ambient audio. Motion respects reduced-motion preferences; sound begins off.
 - On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
 - The **Local / Region** map shows orientation and position; click a point to fly there. The sector counter indicates streamed readiness and detailed neighbourhood tiles. Data & credits explains sources and generation.
@@ -79,7 +88,8 @@ The regional scene covers a 17.675 × 14.025 km survey rectangle (~247.89 km²),
 - Irregular tree canopies and varied foliage placement, still anchored to the original LiDAR-derived candidate locations.
 - Static viewpoints render on demand; active movement and changes in light or weather trigger new frames.
 - Instance-batched façade windows, trims, doors, trees and props.
-- Collision against building footprints, movement bounds and terrain-following camera.
+- Collision against building footprints, movement bounds, off-road water, streamed tree trunks, selected street furniture and the Victoria Square memorial; substep walking with axis sliding.
+- Field guide, source-name plaques, inferred raised pedestrian surfaces, 11 mapped road–rail intersection details, dedicated travel viewpoints and straight-line waypoints. See [EXPLORATION.md](EXPLORATION.md).
 - A deterministic, offline data exporter for regenerating an editable district from the original project.
 - Versioned sector manifest and 1,620 independently fetched 400 m cells, with three distance/altitude-based LOD tiers, request/build budgets, hysteresis, automatic retries and GPU resource disposal. Stable per-feature randomisation keeps building and foliage colours consistent when detail changes.
 - Simulated latitude-aware solar path, variable sun/hemisphere/moon lighting, night stars, drifting procedural clouds, four independent weather conditions with eased transitions, animated near-sector foliage and rain, weather-reactive materials, night lamp/window emissive surfaces, four pooled local streetlights and optional synthesised wind/rain/daytime bird ambience. See [ATMOSPHERE.md](ATMOSPHERE.md).
@@ -102,6 +112,11 @@ amherst-run-3d/
   src/ambient-audio.ts       # original opt-in Web Audio ambience
   src/regional-landmarks.ts  # original regional landmark meshes
   src/architecture.ts       # source-aware building designs and entrance planning
+  src/collision.ts           # streamed pedestrian collision and safe landing
+  src/railway.ts             # source-centreline crossing plans and decks
+  src/place-labels.ts        # original named-building label atlas
+  src/guide.ts               # source-anchored field guide and discovery rules
+  src/guide-ui.ts            # guide, visits, waypoint state and controls
   src/presentation.ts        # depth-aware cinematic and retro presentation
   src/landscape.ts          # seamless multi-scale landscape colour
   src/streetscape.ts        # bounded procedural streetscape and sign atlas
@@ -111,6 +126,7 @@ amherst-run-3d/
   src/style.css              # explorer interface
   tests/world.test.mjs       # source/data and actual finite geometry tests
   tests/streaming.test.mjs   # partition, LOD, async scheduling, recovery, geometry budget
+  tests/exploration.test.mjs # collisions, guide, rail and labels
   tests/presentation.test.mjs # visual mode, pixel budget, safe loading approaches
   tests/visual.test.mjs      # source classification and visual safety invariants
   tests/town.test.mjs        # coverage, seams and regional streaming invariants
@@ -131,8 +147,9 @@ The first build fetches and caches them, subsequent builds use the verified loca
 4. **M4: Atmospheric world** — first pass implemented v0.4.0. Independent simulated solar time and weather controls, sky/clouds/rain/wind, wet materials, night lighting, water normal animation and optional ambient synthesis. Still to do: real scene reflections, more physically accurate ambient occlusion, richer soundscapes and volumetric weather.
 5. **M5: Town scale** — implemented v0.5.0. Full survey-covered Amherst and surrounding landscape, streamed terrain/roads/rail/water, woodland tint, 17 turbines and regional navigation. See [TOWN_EXPANSION.md](TOWN_EXPANSION.md). Preserved in Milestone 06.
 6. **M6: Visual fidelity** — first pass implemented v0.6.0. Source-aware building profiles, inferred architectural detailing and front approaches, reading actual street names, streetscape props, improved landscape/vegetation and distinct residential and industrial travel views. See [VISUAL_FIDELITY.md](VISUAL_FIDELITY.md). v0.6.1 adds selectable depth-aware cinematic styling, ordered-dither retro rendering and inferred loading approaches. See [PRESENTATION.md](PRESENTATION.md).
-7. **M7: Deeper place fidelity and interaction** — refine landmarks and land-use data; add physical streetscape collision and exploration interactions; consider driving and traffic after profiling.
-8. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+7. **M7: Deeper place fidelity and interaction** — first pass implemented v0.7.0. Named-place guide, visit tracking, waypoints, source-name plaques, safer pedestrian movement, rail crossing details and additional named travel options. See [EXPLORATION.md](EXPLORATION.md).
+8. **M8: Living town** — profile physical hardware, improve landmark-specific architecture/land use, then add bounded world activity, NPCs, vehicle controls and traffic.
+9. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
 

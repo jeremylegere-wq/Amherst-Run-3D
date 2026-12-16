@@ -1,0 +1,44 @@
+import {center,type Overview,type Point} from './world.ts'
+import {crossingsFor} from './railway.ts'
+export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string}
+/** A small hand-curated field guide anchored only to inherited source features. */
+const buildingNotes:Record<string,{display?:string;kind:string;note:string;reference?:string}>={
+ 'Court House':{kind:'Heritage',note:'Look for the red masonry, rounded openings and prominent cornice. The measured building footprint anchors an interpreted exterior.',reference:'https://courts.ns.ca/education/history-of-nova-scotia-courts'},
+ 'Old Post Office':{kind:'Heritage',note:'The original architectural profile highlights contrasting masonry, pointed window openings and a clock tower.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=7268'},
+ 'First Baptist Church':{kind:'Heritage',note:'Tall pointed windows, paired turrets and sandstone-inspired surfaces distinguish this model.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=8260'},
+ 'Dominion Building':{kind:'Heritage',note:'A columned entrance and a restrained classical façade distinguish the interpreted building.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=14641'},
+ 'Station':{display:'Railway Station',kind:'Railway heritage',note:'The long masonry station is anchored to the mapped footprint; the roof, arched openings and canopy are original interpretations.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=4564'},
+ "Trinity-St. Stephen's United Church":{kind:'Heritage',note:'Look for the square castellated tower and tall pointed openings of the interpreted exterior.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=8275'},
+ 'County Museum':{kind:'Culture',note:'The museum name and building location come from the inherited map. Exterior details remain a generalised interpretation.'},
+ 'Armoury':{kind:'Civic landmark',note:'The armoury footprint and label are present in the source map; the exterior is a generalised model.'},
+ 'Amherst Stadium':{kind:'Recreation',note:'The stadium is marked by its mapped footprint and name. The current model represents the exterior mass, not its interior rink.'},
+ 'Four Fathers Memorial Library':{kind:'Civic landmark',note:'A named civic building from the geographic snapshot. The model is generalised.'},
+ "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The inherited map identifies this downtown building by name. The plaque is an original map label, not a verified replica of a real sign or evidence of current occupancy.'},
+ 'Amherst Shopping Centre':{kind:'Commercial streetscape',note:'Explore this mapped commercial footprint and surrounding streets. Building materials and signs are interpretations of the source data.'},
+}
+export function buildGuide(w:Overview):Place[]{
+ const out:Place[]=[]
+ for(const name of ['Victoria Square','Dickey Park','Curry Park','Amherst Rotary Park']){
+  const p=w.parks.find(p=>p.name===name);if(!p)continue
+  out.push({id:'park:'+name,name,kind:'Public space',point:center(p.points),note:name==='Victoria Square'?'The centre of this digital Amherst. The park outline and nearby memorial location come from the source map; modeled paths, benches and monument details are illustrative.':'A named park in the inherited map. The current landscape represents mapped open space rather than a surveyed inventory of park facilities.'})
+ }
+ const memorial=w.landmarks.find(l=>l.kind==='cenotaph')
+ if(memorial)out.push({id:'memorial',name:memorial.name,kind:'Memorial',point:[memorial.x,memorial.z],note:'The inherited map identifies the memorial location. The monument geometry and its surroundings are interpretive additions.'})
+ for(const [label,meta] of Object.entries(buildingNotes)){
+  const b=w.buildings.find(b=>b.name===label);if(!b)continue
+  out.push({id:'building:'+label,name:meta.display??label,kind:meta.kind,point:center(b.points),note:meta.note,reference:meta.reference})
+ }
+ const c=crossingsFor(w).find(c=>c.name==='Victoria St W')
+ if(c)out.push({id:'rail:victoria',name:'Victoria Street West railway',kind:'Rail infrastructure',point:[c.x,c.z],note:'The source road and rail centrelines intersect here. The visible track deck and grooves are inferred details, not a verified inventory of operating railway crossings or signals.'})
+ return out
+}
+export const discoveryRadius=85
+export function nearbyPlace(places:Place[],p:Point,radius=discoveryRadius):Place|undefined{
+ let best=radius,result:Place|undefined
+ for(const place of places){const d=Math.hypot(place.point[0]-p[0],place.point[1]-p[1]);if(d<=best){best=d;result=place}}
+ return result
+}
+export function readDiscoveries(value:unknown,places:Place[]):Set<string>{
+ try{const parsed=typeof value==='string'?JSON.parse(value):value,valid=new Set(places.map(p=>p.id));return new Set(Array.isArray(parsed)?parsed.filter((id):id is string=>typeof id==='string'&&valid.has(id)):[])}catch{return new Set()}
+}
+export function bearing(from:Point,to:Point){const angle=(Math.atan2(to[0]-from[0],from[1]-to[1])*180/Math.PI+360)%360;return ['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45)%8]}

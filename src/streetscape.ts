@@ -100,6 +100,7 @@ export function buildStreetscape(w:Overview,tile:TilePayload,lod:Lod,index:Spati
  const group=new T.Group();group.name='streetscape'
  if(lod==='far')return group
  const plan=planStreetscape(w,tile,index,roads),near=lod==='near',boxes:Item[]=[],poles:Item[]=[],ties:Item[]=[],grass:Item[]=[],posts:Item[]=[],lines:number[]=[],colors:number[]=[]
+ group.userData.obstacles=[...plan.poles.map(p=>({x:p.x,z:p.z,r:.13})),...(near?plan.signs.map(p=>({x:p.x,z:p.z,r:.045})):[])]
  const wood=new T.MeshStandardMaterial({roughness:.94}),metal=new T.MeshStandardMaterial({color:0x767c73,roughness:.68}),green=new T.MeshStandardMaterial({roughness:1,side:T.DoubleSide}),paint=new T.MeshStandardMaterial({color:0xc7c7ae,roughness:1,side:T.DoubleSide})
  for(const p of plan.poles){poles.push({p:[p.x,p.y+3.95,p.z],s:[.13,7.9,.13],ry:p.angle,c:0x77624e});if(near){boxes.push({p:[p.x,p.y+7.45,p.z],s:[1.9,.14,.14],ry:p.angle,c:0x76634b});for(const k of [-.76,.76])boxes.push({p:[p.x+Math.cos(p.angle)*k,p.y+7.6,p.z-Math.sin(p.angle)*k],s:[.10,.24,.1],ry:p.angle,c:0x9ea6a1})}}
  if(near){

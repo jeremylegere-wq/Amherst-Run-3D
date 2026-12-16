@@ -6,6 +6,9 @@ import type {Lod,TilePayload} from './tiles.ts'
 import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} from './architecture.ts'
 import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
+import {buildCrossings,crossingsFor,railClear} from './railway.ts'
+import type {Obstacle} from './collision.ts'
+import {buildPlaceLabels} from './place-labels.ts'
 type V=[number,number,number]
 class Batch {
  p:number[]=[];uv:number[]=[];colors:number[]=[]
@@ -24,7 +27,7 @@ function roadIndexFor(w:Overview){let r=roadIndexes.get(w);if(!r){r=new RoadInde
 type Parts={base:boolean; buildings:Building[];trees:Tree[];lod:Lod;tile?:TilePayload;monument?:boolean}
 function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts){
  const g=(x:number,z:number)=>ground(w.terrain,x,z),lod=parts.lod,regional=w.version===2,roadIndex=regional?roadIndexFor(w):undefined
- const layer=new T.Group(),local=parts.tile,roads=local?.roads??w.roads,rails=local?.rails??w.rails
+ const layer=new T.Group(),obstacles:Obstacle[]=[],local=parts.tile,roads=local?.roads??w.roads,rails=local?.rails??w.rails,crossings=regional?crossingsFor(w):[]
  if(parts.base){
  const [x0,z0,x1,z1]=local?.cellBounds??w.bounds,step=local?.cellBounds?w.terrain.step:5
  const plane=new T.PlaneGeometry(x1-x0,z1-z0,Math.round((x1-x0)/step),Math.round((z1-z0)/step));plane.rotateX(-Math.PI/2)
@@ -48,12 +51,26 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});batch.tri(a,verts[0],verts[1],[a,...verts].map(p=>flatUV(p)),white)}}
  if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
- if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
+ if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){
+  if(regional&&roadIndex&&!road.bridge){
+   const tx=(b[0]-a[0])/d,tz=(b[1]-a[1])/d,sections=subdivide(a,b,2.2)
+   // Raise local pedestrian surfaces just above the road, skipping intersecting carriageways.
+   for(let k=1;k<sections.length;k++)for(const side of [-1,1]){
+    const p=sections[k-1],q=sections[k],offset=side*(width/2+.75),mid:Point=[(p[0]+q[0])/2,(p[1]+q[1])/2]
+    const clear=[p,mid,q].every(pt=>roadIndex.clearance(pt[0]-tz*side*(width/2+.13),pt[1]+tx*side*(width/2+.13),6)>.035&&!index.blocked(pt[0]-tz*offset,pt[1]+tx*offset,.35)&&railClear(crossings,pt[0]-tz*offset,pt[1]+tx*offset,2.1))
+    if(clear){strip(batches.concrete,p,q,1.5,.28,offset);if(lod==='near')strip(batches.concrete,p,q,.16,.32,side*(width/2+.12))}
+   }
+  }else if(!regional){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
+ }
  if(regional&&road.type!=='lane'&&road.surface!=='gravel'){strip(batches.gravel,a,b,width+1.15,.13)}
  strip(as,a,b,width,.25);disk(as,a,width/2,.25)
- if(regional&&isMain&&road.surface!=='gravel'){strip(batches.white,a,b,.09,.28,width/2-.28);strip(batches.white,a,b,.09,.28,-width/2+.28)}
- if(isMain&&road.name){const u=(b[0]-a[0])/d,v=(b[1]-a[1])/d;for(let q=2;q<d-2;q+=8){const len=Math.min(d-q-1,3.8);strip(batches.yellow,[a[0]+u*q,a[1]+v*q],[a[0]+u*(q+len),a[1]+v*(q+len)],.11,.30)}
- for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
+ if(regional&&isMain&&road.surface!=='gravel'){
+  const ux=(b[0]-a[0])/d,uz=(b[1]-a[1])/d,sections=crossings.some(c=>distSegment(c.x,c.z,a,b)<35)?subdivide(a,b,1.8):[a,b]
+  for(let k=1;k<sections.length;k++)for(const offset of [width/2-.28,-width/2+.28]){const p=sections[k-1],q=sections[k]
+   if([p,q,[(p[0]+q[0])/2,(p[1]+q[1])/2]].every(v=>railClear(crossings,v[0]-uz*offset,v[1]+ux*offset)))strip(batches.white,p,q,.09,.28,offset)}
+ }
+ if(isMain&&road.name){const u=(b[0]-a[0])/d,v=(b[1]-a[1])/d;for(let q=2;q<d-2;q+=8){const len=Math.min(d-q-1,3.8),p:Point=[a[0]+u*q,a[1]+v*q],e:Point=[a[0]+u*(q+len),a[1]+v*(q+len)];if([p,e,[(p[0]+e[0])/2,(p[1]+e[1])/2]].every(v=>railClear(crossings,v[0],v[1])))strip(batches.yellow,p,e,.11,.30)}
+ for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
@@ -182,7 +199,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const square=w.parks.find(p=>p.name==='Victoria Square')
  const monument=w.landmarks.find(p=>p.kind==='cenotaph')
  if((parts.monument??parts.base)&&square&&monument){
-  const {x,z}=monument,y=g(x,z)
+  const {x,z}=monument,y=g(x,z);obstacles.push({x,z,halfX:1.65,halfZ:1.65,angle:0})
   // Path layout is illustrative, not survey data; monument location is inherited.
   const paths:Point[][]=[[[x,z],[-17,-6],[-9,7]],[[x,z],[-24,-29]],[[x,z],[-53,-10],[-62,-6]]]
   const pathBatch=new Batch();for(const path of paths)for(let i=1;i<path.length;i++)strip(pathBatch,path[i-1],path[i],1.7,.17)
@@ -191,7 +208,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   for(const [i,sz] of [3.3,2.6,2.1,1.48].entries())memorial.push({p:[x,y+.16+i*.25,z],s:[sz,.25,sz],color:stone})
   memorial.push({p:[x,y+2.28,z],s:[.82,2.65,.82],color:new T.Color(0xc0bbb0)},{p:[x,y+3.72,z],s:[1.03,.28,1.03],color:stone},{p:[x,y+4.04,z],s:[.73,.36,.73],color:stone})
   for(const side of [-1,1])memorial.push({p:[x,y+1.85,z+side*.425],s:[.59,.97,.035],color:new T.Color(0x56534b)})
-  for(const [bx,bz,ry] of [[-26,-12,.35],[-44,-9,-.5],[-21,-23,.5],[-35,-25,-.3]]){if(index.blocked(bx,bz,1))continue;const by=g(bx,bz),at=(u:number,h:number,d:number):V=>[bx+Math.cos(ry)*u+Math.sin(ry)*d,by+h,bz-Math.sin(ry)*u+Math.cos(ry)*d]
+  for(const [bx,bz,ry] of [[-26,-12,.35],[-44,-9,-.5],[-21,-23,.5],[-35,-25,-.3]]){if(index.blocked(bx,bz,1))continue;obstacles.push({x:bx,z:bz,halfX:.85,halfZ:.34,angle:ry});const by=g(bx,bz),at=(u:number,h:number,d:number):V=>[bx+Math.cos(ry)*u+Math.sin(ry)*d,by+h,bz-Math.sin(ry)*u+Math.cos(ry)*d]
     for(let i=0;i<4;i++)benchSlats.push({p:at(0,.48,-.23+i*.14),s:[1.7,.065,.12],ry},{p:at(0,.65+i*.10,-.30),s:[1.7,.075,.07],ry})
     for(const u of [-.67,.67])benchLegs.push({p:at(u,.26,0),s:[.075,.5,.55],ry},{p:at(u,.64,-.28),s:[.07,.74,.07],ry})
   }
@@ -211,13 +228,13 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   if(regional&&conifer){
   const c=new T.Color().setHSL(.29+r()*.045,.36+r()*.1,.21+r()*.065)
   if(lod==='far'){needles.push({p:[x,y+h*.60,z],s:[radius*.83,h*.40,radius*.83],ry:rotation,color:c});continue}
-  trunks.push({p:[x,y+h*.37,z],s:[Math.max(.08,h*.024),h*.74,Math.max(.08,h*.024)],ry:rotation})
+  obstacles.push({x,z,r:Math.max(.08,h*.024)});trunks.push({p:[x,y+h*.37,z],s:[Math.max(.08,h*.024),h*.74,Math.max(.08,h*.024)],ry:rotation})
   const count=lod==='mid'?2:4
   for(let n=0;n<count;n++){const f=n/(count-1),height=h*(.30-.105*f),lift=h*(.44+.36*f),spread=radius*(.89-.58*f);needles.push({p:[x,y+lift,z],s:[spread,height,spread],ry:rotation+n*.7,color:c.clone().multiplyScalar(.88+.18*f)})}
   continue
  }
  if(lod==='far'){leaves.push({p:[x,y+h*.69,z],s:[radius,h*.31,radius],ry:rotation,color:new T.Color().setHSL(baseHue,baseSat,baseLight)});continue}
-  trunks.push({p:[x,y+h*.39,z],s:[Math.max(.065,h*.023),h*.78,Math.max(.065,h*.023)],ry:rotation})
+  obstacles.push({x,z,r:Math.max(.065,h*.023)});trunks.push({p:[x,y+h*.39,z],s:[Math.max(.065,h*.023),h*.78,Math.max(.065,h*.023)],ry:rotation})
   const count=lod==='mid'?3:regional?(dense?6:4):dense?9:5
   for(let i=0;i<count;i++){
    const angle=i*2.399+r()*.5,lift=i===0?.86:.55+r()*.28,spread=i===0?0:radius*(.38+r()*.34),scale=radius*(.48+r()*.25),c=new T.Color().setHSL(baseHue+(r()-.5)*.024,baseSat,baseLight+(r()-.5)*.09)
@@ -231,7 +248,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  add(crown,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves)
  if(gardens.length)add(crown,new T.MeshStandardMaterial({roughness:.95}),gardens,false)
  if(needles.length)add(new T.ConeGeometry(1,2,lod==='far'?6:9),lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles)
- if(regional&&local?.cellBounds&&roadIndex&&lod!=='far')layer.add(buildStreetscape(w,local,lod,index,roadIndex))
+ if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
+  layer.add(buildStreetscape(w,local,lod,index,roadIndex),buildCrossings(w,local,lod))
+  if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
+ }
+ layer.userData.obstacles=obstacles
  return {index,trees:treeCount,layer,heritage:parts.buildings.filter(b=>profileFor(b)).length}
 }
 /** Compatibility path for regression/geometry comparison; runtime uses the base plus streamed tiles. */
