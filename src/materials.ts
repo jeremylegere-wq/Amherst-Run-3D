@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { seeded } from './world.ts'
-type Kind='grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'
+type Kind='grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'
 const SIZE=256
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
@@ -23,6 +23,9 @@ function textureSet(kind:Kind){
   else if(kind==='asphalt'){shade=184+fine*42+coarse*27+large*22;height=125+fine*36;rough=246}
   else if(kind==='gravel'){const grain=noise(x,y,32),stone=grain>.58||fine>.32;shade=stone?209+fine*44:162+coarse*31+large*22;height=stone?168+fine*38:105+fine*20;rough=247;tint=[1.03,1,.94]}
   else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?25:0;height=seam?42:135+fine*25;rough=232}
+  else if(kind==='foliage'){const patch=noise(x,y,16),fleck=noise(x,y,32);shade=193+patch*36+fleck*23+coarse*25+fine*21;height=110+patch*35+fleck*31;rough=245;tint=[1.025,1.035,.94]}
+  else if(kind==='stucco'){shade=219+fine*26+coarse*18+large*9;height=135+fine*32+coarse*12;rough=246}
+  else if(kind==='metalSiding'){const rib=x%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
   else if(kind==='siding'){const joint=y%16;shade=220+fine*13+coarse*16-(joint===0?70:joint===1?30:0);height=joint===0?60:115+joint*5+fine*8;rough=216}
   else if(kind==='roof'){const row=Math.floor(y/16),rx=(x+(row%2)*16)%32,ry=y%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
   const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
@@ -53,7 +56,7 @@ export function makeMaterials(){
   m.customProgramCacheKey=()=> 'amherst-multiscale-'+amount+'-'+scale;return m
  }
  const plain=(color:number,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
- const foliage=new T.MeshStandardMaterial({roughness:.93,flatShading:false}),windTime={value:0},windStrength={value:.27}
+ const foliage=material('foliage',0xffffff,false,.025),windTime={value:0},windStrength={value:.27}
  foliage.userData.windTime=windTime;foliage.userData.windStrength=windStrength
  foliage.onBeforeCompile=shader=>{shader.uniforms.windTime=windTime;shader.uniforms.windStrength=windStrength;shader.vertexShader='uniform float windTime; uniform float windStrength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  #ifdef USE_INSTANCING
@@ -67,5 +70,5 @@ export function makeMaterials(){
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
  const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.55,.55)
- return {foliage,lamp,litGlass,grass:varied(material('grass',0x84945e,true,.028),.58,.123),asphalt:varied(material('asphalt',0x666567,false,.025),.43,.19),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {foliage,lamp,litGlass,grass:varied(material('grass',0x84945e,true,.028),.58,.123),asphalt:varied(material('asphalt',0x666567,false,.025),.43,.19),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),stucco:material('stucco',0xffffff,true,.018),metalSiding:material('metalSiding',0xffffff,true,.045),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }

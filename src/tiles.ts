@@ -121,17 +121,17 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
  // Source point markers and inferred park details are assigned once. Expand the footprint
  // descriptor for short overhangs, not the geographic coverage or source geometry.
  for(const m of w.marks??[]){const {tile,desc}=slot(m.x,m.z);tile.marks!.push(m);expand(desc,[m.x,m.z],18)}
- const parkVisits:ParkVisit[]=[]
+ const parkVisits:ParkVisit[]=[],parkPaths:ParkPath[]=[]
  for(const park of w.parks){if(!landscapedParks.includes(park.name??''))continue
   const xs=park.points.map(p=>p[0]),zs=park.points.map(p=>p[1]),localTrees:Tree[]=[]
   for(let i=ix(Math.min(...xs)-3);i<=ix(Math.max(...xs)+3);i++)for(let j=iz(Math.min(...zs)-3);j<=iz(Math.max(...zs)+3);j++)localTrees.push(...payloads.get('t'+i+'-'+j)!.trees)
   const plan=planPublicSpace(w,park,localTrees,index,roads)
   if(plan.visit)parkVisits.push(plan.visit)
-  for(const p of plan.paths){const {tile,desc}=slot((p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2);tile.parkPaths!.push(p);expand(desc,p.a,p.width);expand(desc,p.b,p.width)}
+  for(const p of plan.paths){parkPaths.push(p);const {tile,desc}=slot((p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2);tile.parkPaths!.push(p);expand(desc,p.a,p.width);expand(desc,p.b,p.width)}
   for(const p of plan.nodes){const {tile,desc}=slot(p.x,p.z);tile.parkNodes!.push(p);expand(desc,[p.x,p.z],p.radius+1)}
  }
  const {trees:_,buildings:__,...rest}=w
- const overview:Overview={...rest,parkVisits,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
+ const overview:Overview={...rest,parkVisits,parkPaths,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
  const manifest:TileManifest={version:2,size,overview,tiles:[...descriptors.values()],stats:{candidates:w.trees.length,trees,buildings:w.buildings.length}}
  return {manifest,payloads}
 }

@@ -12,6 +12,13 @@ export function facadeCraft(a:Architecture,length:number,height:number,front:boo
   put(length*.5,y,.16,length-.08,h,.31,0x7c7666)
   put(length*.5,y+h*.7,.20,length-.06,.075,.30,trim)
  }
+ if(front&&a.kind==='house'&&a.variant==='traditional'&&height>4.7){
+  const level=height/a.storeys;for(let y=level;y<height-.4;y+=level)put(length*.5,y,.067,length-.08,.115,.16,trim)
+ }
+ if(front&&['civic','generic','commercial'].includes(a.kind)&&a.finish!=='metalSiding'&&height>4.3){
+  put(length*.5,height-.32,.14,length-.09,.19,.25,trim)
+  if(a.storeys>1)for(let y=height/a.storeys;y<height-.6;y+=height/a.storeys)put(length*.5,y,.065,length-.08,.09,.14,trim)
+ }
  for(const o of openings){
   const {u,y,w,h}=o,top=y+h/2,bottom=y-h/2
   if(o.kind==='display'&&front&&a.kind==='commercial'){

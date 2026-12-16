@@ -65,3 +65,5 @@
 .drive-hud{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:8px;row-gap:0}
 .drive-hud #camera-cycle{grid-column:1/-1}
 @media(max-width:700px){.mini-actions{flex-wrap:wrap;gap:4px}.mini-actions button{padding:6px;font-size:10px}}
+
+.quality-settings{margin:10px 0 0;padding-top:10px;border-top:1px solid #dec7a32e}.quality-settings select{width:100%;margin-bottom:6px}.render-metrics{display:block;font-size:11px;color:#c7c8b8;line-height:1.5}.environment-panel{max-height:calc(100dvh - 95px);overflow:auto}

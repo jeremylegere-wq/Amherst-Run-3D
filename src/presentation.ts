@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {chooseSamples,type RenderQuality} from './quality.ts'
 
 export type VisualStyle='natural'|'cinematic'|'retro'
 export const visualStyle=(value:unknown):VisualStyle=>value==='natural'||value==='retro'||value==='cinematic'?value:'cinematic'
@@ -109,13 +110,16 @@ export class Presentation {
  private material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,depthWrite:false,depthTest:false,toneMapped:true,uniforms:{worldColor:{value:null},worldDepth:{value:null},resolution:{value:new T.Vector2()},inverseProjection:{value:new T.Matrix4()},projectionScale:{value:1},retro:{value:0}}})
  private mesh=new T.Mesh(new T.PlaneGeometry(2,2),this.material)
  readonly hdr:boolean
- readonly samples:number
+ private supportedSamples:number[]
+ private quality:RenderQuality='high'
+ get samples(){return chooseSamples(this.supportedSamples,this.quality)}
   private renderer:T.WebGLRenderer
  constructor(renderer:T.WebGLRenderer){this.renderer=renderer;this.hdr=renderer.extensions.has('EXT_color_buffer_float')
   const gl=renderer.getContext() as WebGL2RenderingContext,counts=(format:number):number[]=>Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES)??[])
   const colorCounts=counts(this.hdr?gl.RGBA16F:gl.RGBA8),depthCounts=counts(gl.DEPTH_COMPONENT24)
-  this.samples=Math.max(0,...colorCounts.filter(n=>n<=4&&depthCounts.includes(n)))
+  this.supportedSamples=colorCounts.filter(n=>depthCounts.includes(n))
   this.mesh.frustumCulled=false;this.screen.add(this.mesh)}
+ setQuality(q:RenderQuality){if(this.quality!==q){this.quality=q;this.release()}}
  private release(){this.target?.dispose();this.target=undefined;this.filterStyle=undefined}
  render(scene:T.Scene,camera:T.PerspectiveCamera,style:VisualStyle):RenderMetrics{
   const r=this.renderer; r.getDrawingBufferSize(this.buffer)

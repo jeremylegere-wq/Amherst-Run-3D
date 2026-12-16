@@ -42,7 +42,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
  if(!local?.cellBounds)plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.name="terrain";terrain.receiveShadow=true;layer.add(terrain)
  }
- const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),roof:new Batch()}
+ const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),stucco:new Batch(),metalSiding:new Batch(),roof:new Batch(),glass:new Batch(),litGlass:new Batch(),door:new Batch()}
  function surface(batch:Batch,p:Point[],offset:number,scale=4){
   function triangle(a:Point,b:Point,c:Point,depth=0){if(local?.cellBounds&&depth<7){const lengths=[Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-c[0],b[1]-c[1]),Math.hypot(c[0]-a[0],c[1]-a[1])],i=lengths.indexOf(Math.max(...lengths));if(lengths[i]>18){const u=[a,b,c][i],v=[a,b,c][(i+1)%3],w=[a,b,c][(i+2)%3],m:Point=[(u[0]+v[0])/2,(u[1]+v[1])/2];triangle(u,m,w,depth+1);triangle(m,v,w,depth+1);return}}
    const v=[a,b,c].map(p=>[p[0],g(...p)+offset,p[1]] as V);batch.tri(v[0],v[1],v[2],v.map(p=>flatUV(p,scale)),white)}
@@ -83,15 +83,15 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),floor=massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
  const arch=regional?architectureFor(b):undefined
- const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
- if(arch&&!profile&&!Array.isArray(b.color)&&wallKind==='siding')col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
+ const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':!profile&&arch?arch.finish:b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
+ if(arch&&!profile&&!Array.isArray(b.color))col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
  if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(arch.roofColor);if(profile)roofColor.setHex(profile.roofColor)
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
  const front=profile?streetEdge(b,w):roadIndex?facingEdge(b,roadIndex):-1;
  const storeys=arch?.storeys??Math.min(5,Math.max(1,b.storeys||Math.round(floor/3.15)))
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
- const edgeBottom=Math.min(g(...a),g(...c),base)-.5;const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],top,c[1]],[a[0],top,a[1]]];wall.quad(v[0],v[1],v[2],v[3],arch?.variant==='metal'?[[0,0],[0,len/2],[(top-edgeBottom)/2,len/2],[(top-edgeBottom)/2,0]]:[[0,0],[len/2,0],[len/2,(top-edgeBottom)/2],[0,(top-edgeBottom)/2]],col)
+ const edgeBottom=Math.min(g(...a),g(...c),base)-.5;const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],top,c[1]],[a[0],top,a[1]]];wall.quad(v[0],v[1],v[2],v[3],[[0,0],[len/2,0],[len/2,(top-edgeBottom)/2],[0,(top-edgeBottom)/2]],col)
  const nx=dz/len*sign,nz=-dx/len*sign,ry=Math.atan2(nx,nz)
  if(profile&&lod!=='far'){heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near');continue}
  if(lod==='far')continue
@@ -112,6 +112,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
    if(lod==='near')detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
    const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry}
+   if(lod==='mid'){
+    // One quad (two triangles) instead of a six-sided box at this distance. Preserve opening layout and night lights.
+    const dest=door?batches.door:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?batches.litGlass:batches.glass
+    const coords=[at(u-o.w/2,y-o.h/2,.16),at(u+o.w/2,y-o.h/2,.16),at(u+o.w/2,y+o.h/2,.16),at(u-o.w/2,y+o.h/2,.16)] as V[]
+    dest.quad(coords[0],coords[1],coords[2],coords[3],[[0,0],[1,0],[1,1],[0,1]],white);continue
+   }
    if(door){
     const doorColor=new T.Color(o.kind==='garage'?0x969d99:arch.kind==='house'?(featureSeed(...mid,649)%3===0?0x4b635a:0x745448):0x505c5c)
     details.push({...item,color:doorColor})
@@ -153,6 +159,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      detail(u,y,.205,[.045,o.h,.032],trim);detail(u,y+.02,.205,[o.w,.05,.032],trim)
      if(arch.shutters&&frontWall&&!display&&len>o.w+2.0){const shutter=new T.Color(featureSeed(...mid,12)%2?0x455b52:0x687481);for(const side of [-1,1])detail(u+side*(o.w/2+.2),y,.08,[.3,o.h,.09],shutter)}
      if(display)detail(u,y+o.h/2+.17,.38,[o.w+.24,.14,.70],new T.Color(0x5f746b))
+     if(frontWall&&arch.kind==='house'&&!display&&featureSeed(item.p[0],item.p[2],563)%3===0){
+      const curtain=new T.Color(featureSeed(item.p[0],item.p[2],114)%2?0xb6a28b:0xd2c5af)
+      // Recess-look fabric at upper corners, not an interior simulation.
+      for(const side of [-1,1])detail(u+side*o.w*.35,y+o.h*.15,.207,[o.w*.20,o.h*.63,.018],curtain)
+     }
+     if(frontWall&&arch.kind==='house'&&arch.pattern==='wide'&&!display)for(const side of [-1,1])detail(u+side*o.w*.27,y,.224,[.037,o.h,.022],trim)
     }
    }
   }
@@ -186,7 +198,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(profile&&front>=0)heritage.roof(b,base,top,front,lod==='near')
  else if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
  }
- for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]);mesh.castShadow=lod==='near'&&['sandstone','brick','siding','roof'].includes(kind);layer.add(mesh)}
+ for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]??materials.siding);mesh.name=kind==='glass'||kind==='litGlass'||kind==='door'?'mid-facade-'+kind:'surface-'+kind;mesh.castShadow=lod==='near'&&['sandstone','brick','siding','stucco','metalSiding','roof'].includes(kind);layer.add(mesh)}
  const box=new T.BoxGeometry(1,1,1),column=new T.CylinderGeometry(1,1,1,7)
  const add=(geom:T.BufferGeometry,mat:T.Material,items:Inst[],shadow=lod==='near')=>{if(items.length)layer.add(instances(geom,mat,items,shadow))}
  const plain=new T.MeshStandardMaterial({roughness:.9})
@@ -217,13 +229,13 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[]
  const bark=new T.MeshStandardMaterial({color:0x63533d,roughness:1})
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
- const crown=new T.IcosahedronGeometry(1,lod==='far'?0:1),cp=crown.attributes.position
+ const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'?0:1),cp=crown.attributes.position
  for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
  crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();if(regional&&lod==='near')n.lerp(new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i)),.28).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
  let treeCount=0
  for(const [x,z,h] of parts.trees){
   const r=seeded(featureSeed(x,z,7843)),y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<(regional&&woodlandAt(w.terrain,x,z)?.31:.12)
-  treeCount++;const rotation=r()*6.28,baseHue=.18+r()*.09,baseSat=.32+r()*.22,baseLight=.20+r()*.13
+  treeCount++;const rotation=r()*6.28,baseHue=.19+r()*.095,baseSat=.37+r()*.23,baseLight=.18+r()*.15
   if(regional&&conifer){
   const c=new T.Color().setHSL(.29+r()*.045,.36+r()*.1,.21+r()*.065)
   if(lod==='far'){needles.push({p:[x,y+h*.60,z],s:[radius*.83,h*.40,radius*.83],ry:rotation,color:c});continue}
@@ -248,7 +260,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }
  if(trunks.length)add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:8),bark,trunks)
  add(column,bark,branches)
- add(crown,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves)
+ add(crown,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves);if(leaves.length)layer.children.at(-1)!.name='tree-crowns'
  if(gardens.length)add(crown,new T.MeshStandardMaterial({roughness:.95}),gardens,false)
  if(needles.length)add(new T.ConeGeometry(1,2,lod==='far'?6:9),lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles)
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){

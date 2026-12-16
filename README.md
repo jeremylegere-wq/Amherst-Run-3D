@@ -1,12 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 11 — Streets and public spaces (v0.11.0)**
+**Milestone 12 — Exploration polish and performance (v0.12.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
 
-Five landscaped public spaces, source-linked street markings and more natural roadside greenery now complement the eight authored heritage buildings. See [PUBLIC_SPACES.md](PUBLIC_SPACES.md) for the generation, data provenance and limitations.
+More varied building finishes and window patterns, park visitors, graphics quality presets and lightweight streamed medium-detail geometry and sector reuse. See [POLISH_AND_PERFORMANCE.md](POLISH_AND_PERFORMANCE.md). The mapped geography is unchanged.
+
+Actual WebGL captures from v0.12.0 (not concept art):
+
+![Refined residential facade and foliage](docs/m12-residential.jpg)
+
+![Commercial facade with original storefront relief](docs/m12-commercial.jpg)
+
+![Park visitors following the landscaped paths](docs/m12-park.jpg)
+
+[Retro 2000 residential view](docs/m12-retro.jpg) · [Graphics quality settings and rendering statistics](docs/m12-quality.jpg)
+
+Five landscaped public spaces, source-linked street markings and more natural roadside greenery complement the eight authored heritage buildings. See [PUBLIC_SPACES.md](PUBLIC_SPACES.md) for generation, data provenance and limitations.
 
 Actual v0.11.0 browser captures (not concept art):
 
@@ -207,7 +219,8 @@ The first build fetches and caches them, subsequent builds use the verified loca
 9. **M9: Deeper town simulation and polish** — implemented v0.9.0. Validated short road-end junction curves, three driving cameras, terrain-aware vehicle attitude and grip, original spatial audio, standalone photo framing and shoreline vegetation. See [IMMERSION.md](IMMERSION.md).
 10. **M10: Landmark craftsmanship and wider visual fidelity** — implemented v0.10.0. Eight individually authored landmark assemblies, continuous interpreted roofs over complex footprints, close-up façade relief, and editable GLB asset export. See [ARCHITECTURAL_CRAFT.md](ARCHITECTURAL_CRAFT.md).
 11. **M11: Streetscape and landscape refinement** — implemented v0.11.0. Five landscaped parks, inferred walkways and furniture, source-linked marked crosswalks and roadside devices, verge planting and refined tree branches. See [PUBLIC_SPACES.md](PUBLIC_SPACES.md).
-12. **M12: Exploration polish and performance** — profile physical hardware, refine local activities and close-range materials, and investigate additional licensed geographic layers.
+12. **M12: Exploration polish and performance** — implemented v0.12.0. Distinct facade finishes, new window patterns, textured foliage, path-based park visitors, three rendering quality presets, reduced intermediate-tier geometry and bounded decoded sector reuse. See [POLISH_AND_PERFORMANCE.md](POLISH_AND_PERFORMANCE.md).
+13. **M13: District character and exploration depth** — refine distinctive street blocks and landscape transitions, add original environmental storytelling and explore additional licensed geospatial layers. Profile physical GPU hardware where available.
 12. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations

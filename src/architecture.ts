@@ -1,6 +1,8 @@
 import {center,featureSeed,seeded,type Building,type Footprint,type Point,RoadIndex} from './world.ts'
 export type BuildingKind='house'|'outbuilding'|'industrial'|'commercial'|'civic'|'generic'
-export type Architecture={kind:BuildingKind;basis:'source-tag'|'source-name'|'geometry';variant:'clapboard'|'traditional'|'cottage'|'metal'|'storefront'|'plain';wallColor:number;roofColor:number;trimColor:number;storeys:number;shutters:boolean;porch:boolean;chimney:boolean}
+export type WallFinish='siding'|'brick'|'sandstone'|'stucco'|'metalSiding'
+export type FacadePattern='regular'|'paired'|'wide'|'sparse'
+export type Architecture={finish:WallFinish;pattern:FacadePattern;kind:BuildingKind;basis:'source-tag'|'source-name'|'geometry';variant:'clapboard'|'traditional'|'cottage'|'metal'|'storefront'|'plain';wallColor:number;roofColor:number;trimColor:number;storeys:number;shutters:boolean;porch:boolean;chimney:boolean}
 export function footprintArea(p:Point[]){return Math.abs(p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0))/2}
 export function classifyBuilding(b:Building):{kind:BuildingKind;basis:Architecture['basis']}{
  const type=b.buildingType||'yes',a=footprintArea(b.points),tag=(kind:BuildingKind)=>({kind,basis:'source-tag' as const})
@@ -20,9 +22,16 @@ export function architectureFor(b:Building):Architecture{
  const {kind,basis}=classifyBuilding(b),r=seeded(featureSeed(...center(b.points),62408)),area=footprintArea(b.points)
  const house=kind==='house',storeys=Math.max(1,Math.min(5,b.storeys||Math.round(b.height/(house?2.9:3.35))))
  const variant:Architecture['variant']=house?(storeys===1&&area<105?'cottage':r()<.47?'traditional':'clapboard'):kind==='industrial'?'metal':kind==='commercial'?'storefront':'plain'
- const wallColor=pick(house?[0xdad4c6,0xadbcc0,0xd0ba91,0xd4d9d2,0x9ba895,0xc7b5a7,0xb3b8c5,0x9e5750,0xe4dfce,0x718991]:kind==='industrial'?[0xa8aba6,0x84949b,0xc2c3b8,0xa6b0ae]:kind==='commercial'?[0xcab8a2,0x9c8a78,0xadb8b6,0xd0c4ad]:kind==='outbuilding'?[0xa5a195,0x9eaaa2,0xb9b5a8,0x816a54,0xb29a88]:[0xd1c5ae,0xb5b5aa,0xb7c5c6,0xd3cfc2],r)
+ let wallColor=pick(house?[0xdad4c6,0xadbcc0,0xd0ba91,0xd4d9d2,0x9ba895,0xc7b5a7,0xb3b8c5,0x9e5750,0xe4dfce,0x718991]:kind==='industrial'?[0xa8aba6,0x84949b,0xc2c3b8,0xa6b0ae]:kind==='commercial'?[0xcab8a2,0x9c8a78,0xadb8b6,0xd0c4ad]:kind==='outbuilding'?[0xa5a195,0x9eaaa2,0xb9b5a8,0x816a54,0xb29a88]:[0xd1c5ae,0xb5b5aa,0xb7c5c6,0xd3cfc2],r)
  const roofColor=pick([0x424b50,0x555956,0x66564c,0x64656b,0x4a5558],r),trimColor=pick([0xe8e5d9,0xd0cabc,0xf1eee4,0xbec8c3],r)
- return {kind,basis,variant,wallColor,roofColor,trimColor,storeys,shutters:house&&variant==='traditional'&&r()<.72,porch:house&&area>70&&r()<.52,chimney:house&&b.roof!=='flat'&&r()<.58}
+ // Explicit source materials win. Other finishes are artistic interpretations, not a land-use claim.
+ const source=b.sourceMaterial||(['brick','sandstone','clapboard'].includes(b.material)?b.material:'')
+ const finish:WallFinish=source==='brick'?'brick':source==='sandstone'?'sandstone':source==='clapboard'?'siding':kind==='industrial'?'metalSiding':house||kind==='outbuilding'?'siding':pick<WallFinish>(['stucco','stucco','siding','brick'],r)
+ if(finish==='brick')wallColor=pick([0x9d6354,0x9b7968,0xb18a73,0xa76d5e,0xb7a28b],r)
+ if(finish==='sandstone')wallColor=pick([0xc4ad85,0xbfa689,0xb6a393,0xd1bc9c],r)
+ if(finish==='stucco')wallColor=pick([0xd3c9b4,0xccccbc,0xaebbb7,0xb8b19d,0xb5b8c1,0xc4ae96],r)
+ const pattern:FacadePattern=kind==='house'?variant==='cottage'?'wide':pick(['regular','paired','wide'],r):kind==='generic'?pick(['regular','paired','wide','sparse'],r):kind==='commercial'?'wide':'regular'
+ return {kind,basis,variant,finish,pattern,wallColor,roofColor,trimColor,storeys,shutters:house&&variant==='traditional'&&r()<.72,porch:house&&area>70&&r()<.52,chimney:house&&b.roof!=='flat'&&r()<.58}
 }
 /** Prefer a sufficiently wide, outward-facing facade with a named road nearby. */
 export function facingEdge(b:Footprint,roads:RoadIndex){
@@ -43,13 +52,14 @@ export function facadeOpenings(a:Architecture,length:number,height:number,front:
  if(a.kind==='industrial'){if(front&&length>5)out.push({kind:'garage',u:length*.32,y:Math.min(2,height*.37),w:Math.min(4.6,length*.45),h:Math.min(4,height*.74)})
   if(length>5)for(let i=0,n=Math.min(10,Math.floor(length/5));i<n;i++)out.push({kind:'window',u:(i+.5)*length/n,y:height*.8,w:Math.min(2,length/n*.52),h:Math.min(.9,height*.13)})
   return out}
- const n=Math.max(1,Math.min(12,Math.floor(length/(3.0))))
+ const spacing=a.pattern==='wide'?3.65:a.pattern==='sparse'?4.8:3.0
+ const n=Math.max(1,Math.min(12,Math.floor(length/spacing)))
  const doorSlot=front?Math.floor((n-1)/2):-1
  for(let i=0;i<n;i++)for(let f=0;f<s;f++){
-  const u=(i+.5)*length/n,entry=f===0&&i===doorSlot
-  if(entry&&height>=2.45){const h=Math.min(2.15,level*.82);out.push({kind:'door',u,y:h/2+.16,w:Math.min(1.0,length/n*.55),h});continue}
+  const slot=length/n,paired=a.pattern==='paired'&&n>=3?(i%2===0?.105:-.105):0,u=(i+.5+paired)*slot,entry=f===0&&i===doorSlot
+  if(entry&&height>=2.45&&level>=1.8){const h=Math.min(2.15,level*.82);out.push({kind:'door',u,y:h/2+.16,w:Math.min(1.0,length/n*.55),h});continue}
   if(f===0&&front&&a.kind==='commercial'){out.push({kind:'display',u,y:level*.52,w:Math.min(2.65,length/n*.8),h:Math.min(2.25,level*.78)});continue}
-  const width=Math.min(a.kind==='house'?1.03:1.45,length/n*.51),h=Math.min(a.kind==='house'?1.48:1.65,level*.57)
+  const width=Math.min(a.pattern==='wide'?a.kind==='house'?1.48:2.05:a.kind==='house'?1.03:1.45,slot*(a.pattern==='wide'?.65:.50)),h=Math.min(a.pattern==='wide'&&a.kind==='house'?1.18:a.kind==='house'?1.48:1.65,level*.57)
   out.push({kind:'window',u,y:(f+.55)*level,w:width,h})
  }
  return out

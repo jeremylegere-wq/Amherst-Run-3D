@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {type Actor,type Driving,type Pose,MAX_CARS,MAX_PEDESTRIANS} from './mobility.ts'
 import {terrainAttitude} from './camera-rig.ts'
+import {MAX_PARK_PEOPLE,type ParkWalker} from './park-activity.ts'
+type VisualActor=Actor|ParkWalker
+const PEOPLE_CAPACITY=MAX_PEDESTRIANS+MAX_PARK_PEOPLE
 type V=[number,number,number]
 const VEHICLES=[0x864a3d,0x345b72,0xd2c8a6,0x6e7f68,0x43494b,0x9c8f78,0x9b9da0,0x8f7050]
 const CLOTHES=[0x855647,0x4b6179,0x687b65,0xc6aa78,0x6b646a,0x9f9d94,0x805d6b,0x49615c]
@@ -56,10 +59,10 @@ export class LivingActors{
  private front=new Batch(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0xf3ddaa,emissive:0xd2b56a,emissiveIntensity:.4,roughness:.38}),(MAX_CARS+1)*2,'vehicle-headlights')
  private rear=new Batch(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0xaa3e30,emissive:0x9c2518,emissiveIntensity:.25,roughness:.45}),(MAX_CARS+1)*2,'vehicle-taillights')
  private plates=new Batch(new T.BoxGeometry(1,1,1),mat(0xcad0b9),(MAX_CARS+1)*2,'vehicle-neutral-plates')
- private clothing=new Batch(new T.BoxGeometry(1,1,1),mat(0xffffff),MAX_PEDESTRIANS*7,'people-clothing')
- private face=new Batch(new T.IcosahedronGeometry(1,0),mat(0xffffff),MAX_PEDESTRIANS*3,'people-skin')
- private hair=new Batch(new T.BoxGeometry(1,1,1),mat(0xffffff),MAX_PEDESTRIANS,'people-hair')
- private shadow=new Batch(new T.CircleGeometry(1,16),new T.MeshBasicMaterial({color:0x232821,transparent:true,opacity:.20,depthWrite:false,side:T.DoubleSide}),MAX_CARS+MAX_PEDESTRIANS+1,'actor-contact-shadows')
+ private clothing=new Batch(new T.BoxGeometry(1,1,1),mat(0xffffff),PEOPLE_CAPACITY*7,'people-clothing')
+ private face=new Batch(new T.IcosahedronGeometry(1,1),mat(0xffffff),PEOPLE_CAPACITY*3,'people-skin')
+ private hair=new Batch(new T.BoxGeometry(1,1,1),mat(0xffffff),PEOPLE_CAPACITY,'people-hair')
+ private shadow=new Batch(new T.CircleGeometry(1,16),new T.MeshBasicMaterial({color:0x232821,transparent:true,opacity:.20,depthWrite:false,side:T.DoubleSide}),MAX_CARS+PEOPLE_CAPACITY+1,'actor-contact-shadows')
  private batches:Batch[]
  private height:(x:number,z:number)=>number
  constructor(height:(x:number,z:number)=>number){this.height=height;this.group.name='Local living activity';this.batches=[this.paint,this.glass,this.tires,this.hubs,this.bumpers,this.front,this.rear,this.plates,this.clothing,this.face,this.hair,this.shadow];this.group.add(...this.batches.map(b=>b.mesh))}
@@ -93,8 +96,8 @@ export class LivingActors{
   this.plates.part({p:[0,.63,2.177],s:[.34,.15,.025]});this.plates.part({p:[0,.62,-2.177],s:[.34,.15,.025]})
   this.shadow.part({p:[0,.012,0],s:[1.13,2.22,1],rx:-Math.PI/2})
  }
- private person(a:Actor){
-  const p=a.pose,y=this.height(p.x,p.z)+.285,skin=SKIN[a.color%SKIN.length],top=CLOTHES[a.color%8],pants=[0x384752,0x52564d,0x50473f][a.id%3],swing=Math.sin(a.phase)*Math.min(.53,a.speed*.48)
+ private person(a:VisualActor){
+  const p=a.pose,y=this.height(p.x,p.z)+('groundOffset' in a?a.groundOffset:.285),skin=SKIN[a.color%SKIN.length],top=CLOTHES[a.color%8],pants=[0x384752,0x52564d,0x50473f][a.id%3],swing=Math.sin(a.phase)*Math.min(.53,a.speed*.48)
   for(const b of [this.clothing,this.face,this.hair,this.shadow])b.pose(p,y)
   this.clothing.part({p:[0,1.11,0],s:[.36,.55,.23],color:top})
   for(const side of [-1,1]){
@@ -108,7 +111,7 @@ export class LivingActors{
   this.hair.part({p:[0,1.70,.013],s:[.23,.085,.22],color:[0x42382e,0x413f39,0x84704e,0x302c29][a.id%4]})
   this.shadow.part({p:[0,.012,0],s:[.31,.22,1],rx:-Math.PI/2})
  }
- update(agents:Actor[],player:Driving|null,night:number,visible:boolean){
+ update(agents:VisualActor[],player:Driving|null,night:number,visible:boolean){
   this.front.mesh.material instanceof T.MeshStandardMaterial&&(this.front.mesh.material.emissiveIntensity=.35+night*1.6)
   this.rear.mesh.material instanceof T.MeshStandardMaterial&&(this.rear.mesh.material.emissiveIntensity=.25+night*.7)
   for(const b of this.batches)b.start()
