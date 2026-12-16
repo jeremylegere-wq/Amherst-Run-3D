@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {type World,type Overview,type Building,type Tree,type Point,ground,center,SpatialIndex,seeded,featureSeed,renderableTree,distSegment,inPolygon,streetEdge,RoadIndex} from './world.ts'
 import type {makeMaterials} from './materials.ts'
-import {Heritage,profileFor} from './heritage.ts'
+import {Heritage,profileFor,landmarkMassing} from './heritage.ts'
+import {footprintRoof} from './landmark-roofs.ts'
+import {facadeCraft} from './streetcraft.ts'
 import type {Lod,TilePayload} from './tiles.ts'
 import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} from './architecture.ts'
 import {landscapeTint,woodlandAt} from './landscape.ts'
@@ -76,19 +78,19 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
- for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const mid=center(p),base=g(...mid),floor=b.height,top=base+floor,r=seeded(featureSeed(...mid,1266))
+ for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),floor=massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
  const arch=regional?architectureFor(b):undefined
- const wallKind=b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
- const profile=profileFor(b);if(arch&&!profile&&!Array.isArray(b.color)&&wallKind==='siding')col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
+ const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
+ if(arch&&!profile&&!Array.isArray(b.color)&&wallKind==='siding')col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
- if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(arch.roofColor)
+ if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(arch.roofColor);if(profile)roofColor.setHex(profile.roofColor)
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
  const front=profile?streetEdge(b,w):roadIndex?facingEdge(b,roadIndex):-1;
  const storeys=arch?.storeys??Math.min(5,Math.max(1,b.storeys||Math.round(floor/3.15)))
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
  const edgeBottom=Math.min(g(...a),g(...c),base)-.5;const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],top,c[1]],[a[0],top,a[1]]];wall.quad(v[0],v[1],v[2],v[3],arch?.variant==='metal'?[[0,0],[0,len/2],[(top-edgeBottom)/2,len/2],[(top-edgeBottom)/2,0]]:[[0,0],[len/2,0],[len/2,(top-edgeBottom)/2],[0,(top-edgeBottom)/2]],col)
  const nx=dz/len*sign,nz=-dx/len*sign,ry=Math.atan2(nx,nz)
- if(profile&&lod==='near'){heritage.facade(b,a,c,base,top,nx,nz,j===front);continue}
+ if(profile&&lod!=='far'){heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near');continue}
  if(lod==='far')continue
  if(arch&&!profile){
   const trim=new T.Color(arch.trimColor),baseTrim=new T.Color(0x8e8d82),frontWall=j===front
@@ -101,7 +103,9 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if(arch.kind==='house'){detail(.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim);detail(len-.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim)}
    if(arch.kind==='industrial')for(let u=3;u<len-2;u+=6)detail(u,floor/2,.035,[.12,floor,.13],new T.Color(0x8b9598))
   }
-  for(const o of facadeOpenings(arch,len,floor,frontWall,j)){
+  const openings=facadeOpenings(arch,len,floor,frontWall,j)
+  if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall,openings))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
+  for(const o of openings){
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
    if(lod==='near')detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
    const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry}
@@ -162,7 +166,9 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }}
  }
  // Preserve footprint triangulation, support measured quadrilateral gable and hip roof shapes.
- if(p.length===4&&b.roofHeight>.3&&b.roof!=='flat'){
+ if(massing.roof){
+  for(const v of footprintRoof(p,top,massing.roof,lod==='near'?12:lod==='mid'?7:4))batches.roof.tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),roofColor)
+ }else if(p.length===4&&b.roofHeight>.3&&b.roof!=='flat'){
  const corners=p.map(a=>[a[0],top,a[1]] as V);let c=corners
  const l0=Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1]),l1=Math.hypot(p[2][0]-p[1][0],p[2][1]-p[1][1])
  if((l0<l1)!==b.ridgeAcross)c=[corners[1],corners[2],corners[3],corners[0]]
@@ -173,19 +179,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(const v of [[eaves[0],eaves[1],s,q],[eaves[2],eaves[3],q,s]] as V[][])roof.quad(v[0],v[1],v[2],v[3],v.map(v=>flatUV(v,2)),roofColor)
  for(const v of (b.roof==='hip'?[[eaves[3],eaves[0],q],[eaves[1],eaves[2],s]]:[[c[3],c[0],q],[c[1],c[2],s]]) as V[][])(b.roof==='hip'?roof:wall).tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),b.roof==='hip'?roofColor:col)
  if(arch?.chimney&&lod!=='far'){const v=q.map((a,i)=>T.MathUtils.lerp(a,s[i],.35)) as V;details.push({p:[v[0],v[1]+.36,v[2]],s:[.55,1.15,.62],color:new T.Color(0x906b58)},{p:[v[0],v[1]+.97,v[2]],s:[.67,.14,.74],color:new T.Color(0x554b42)})}
- }else if(profile&&(profile.kind==='post'||profile.kind==='church')){
- // Subdivide the footprint triangulation into a continuous, inferred pitched roof.
- // Boundary vertices stay at the existing eaves; inner vertices rise toward the ridge.
- const ridgeHeight=profile.kind==='post'?3.2:3.7, roof=batches.roof
- const dist=(pt:Point)=>Math.min(...p.map((a,i)=>distSegment(pt[0],pt[1],a,p[(i+1)%p.length])))
- const roofY=(pt:Point)=>top+Math.min(ridgeHeight,dist(pt)*.77)
- const v=(pt:Point):V=>[pt[0],roofY(pt),pt[1]]
- for(const tri of triangulate(p)){
-  const a=p[tri[0]],b=p[tri[1]],c=p[tri[2]],ab:Point=[(a[0]+b[0])/2,(a[1]+b[1])/2],bc:Point=[(b[0]+c[0])/2,(b[1]+c[1])/2],ca:Point=[(c[0]+a[0])/2,(c[1]+a[1])/2],m:Point=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3]
-  const ring=[a,ab,b,bc,c,ca];for(let i=0;i<6;i++){const q=[v(ring[i]),v(ring[(i+1)%6]),v(m)];roof.tri(q[0],q[1],q[2],q.map(v=>flatUV(v,2)),roofColor)}
- }
  }else for(const tri of triangulate(p)){const v=tri.map(i=>[p[i][0],top,p[i][1]] as V);batches.roof.tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),roofColor)}
- if(profile&&front>=0)heritage.roof(b,base,top,front)
+ if(profile&&front>=0)heritage.roof(b,base,top,front,lod==='near')
  else if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
  }
  for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]);mesh.castShadow=lod==='near'&&['sandstone','brick','siding','roof'].includes(kind);layer.add(mesh)}

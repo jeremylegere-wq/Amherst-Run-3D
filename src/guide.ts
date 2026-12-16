@@ -3,17 +3,17 @@ import {crossingsFor} from './railway.ts'
 export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string}
 /** A small hand-curated field guide anchored only to inherited source features. */
 const buildingNotes:Record<string,{display?:string;kind:string;note:string;reference?:string}>={
- 'Court House':{kind:'Heritage',note:'Look for the red masonry, rounded openings and prominent cornice. The measured building footprint anchors an interpreted exterior.',reference:'https://courts.ns.ca/education/history-of-nova-scotia-courts'},
- 'Old Post Office':{kind:'Heritage',note:'The original architectural profile highlights contrasting masonry, pointed window openings and a clock tower.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=7268'},
+ 'Court House':{kind:'Heritage',note:'Explore the five-bay civic façade, fan-shaped masonry detail, layered cornice and interpreted central entry. The mapped footprint anchors this original model.',reference:'https://courts.ns.ca/education/history-of-nova-scotia-courts'},
+ 'Old Post Office':{kind:'Heritage',note:'Look for the nine-bay Gothic-inspired façade, matching doors, slate-toned roof and copper-toned clock-tower cupola.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=7268'},
  'First Baptist Church':{kind:'Heritage',note:'Tall pointed windows, paired turrets and sandstone-inspired surfaces distinguish this model.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=8260'},
  'Dominion Building':{kind:'Heritage',note:'A columned entrance and a restrained classical façade distinguish the interpreted building.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=14641'},
  'Station':{display:'Railway Station',kind:'Railway heritage',note:'The long masonry station is anchored to the mapped footprint; the roof, arched openings and canopy are original interpretations.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=4564'},
  "Trinity-St. Stephen's United Church":{kind:'Heritage',note:'Look for the square castellated tower and tall pointed openings of the interpreted exterior.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=8275'},
- 'County Museum':{kind:'Culture',note:'The museum name and building location come from the inherited map. Exterior details remain a generalised interpretation.'},
+ 'County Museum':{kind:'Culture',note:'The Grove Cottage profile interprets timber cladding, a classical doorway, dormers and contrasting trim using the inherited footprint.'},
  'Armoury':{kind:'Civic landmark',note:'The armoury footprint and label are present in the source map; the exterior is a generalised model.'},
  'Amherst Stadium':{kind:'Recreation',note:'The stadium is marked by its mapped footprint and name. The current model represents the exterior mass, not its interior rink.'},
  'Four Fathers Memorial Library':{kind:'Civic landmark',note:'A named civic building from the geographic snapshot. The model is generalised.'},
- "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The inherited map identifies this downtown building by name. The plaque is an original map label, not a verified replica of a real sign or evidence of current occupancy.'},
+ "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The mapped market building has an individually composed masonry storefront, tall upper windows and an original place-name plaque. Current occupancy and façade dimensions are not verified.'},
  'Amherst Shopping Centre':{kind:'Commercial streetscape',note:'Explore this mapped commercial footprint and surrounding streets. Building materials and signs are interpretations of the source data.'},
 }
 export function buildGuide(w:Overview):Place[]{

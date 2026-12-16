@@ -5,7 +5,7 @@ import {loadManifest,fetchTile} from './tiles.ts'
 import {ChunkManager} from './streaming.ts'
 import {makeMaterials} from './materials.ts'
 import {buildBase,buildTile,disposeTile} from './geometry.ts'
-import {heritageNames} from './heritage.ts'
+import {heritageNames,craftedNames} from './heritage.ts'
 import {climates,weatherNames,formatHour,advanceHour,blendClimate,sampleAtmosphere,type Weather} from './atmosphere.ts'
 import {createSky,createRain,lampPool,applyAtmosphere,animateEnvironment} from './environment.ts'
 import {DriveCamera,PhotoCamera,terrainAttitude,type CameraFrame} from './camera-rig.ts'
@@ -148,7 +148,7 @@ async function boot(){
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
- el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Heritage-specific buildings',world.buildings.filter(b=>heritageNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
+ el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
  const photoTools=el('photo-tools'),photoFov=el<HTMLInputElement>('photo-fov'),photoStatus=el('photo-status')
  const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
  const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}

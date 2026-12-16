@@ -7,3 +7,6 @@ __pycache__/
 # Reproducible build-time sector payloads
 public/world/tiles/
 .cache/
+
+# Reproducible offline model exports
+artifacts/landmarks/

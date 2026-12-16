@@ -1,5 +1,7 @@
 # Heritage district — reference and modeling notes
 
+**Updated in v0.10.0:** see [ARCHITECTURAL_CRAFT.md](ARCHITECTURAL_CRAFT.md) for eight refined models, new heritage-description references and the standalone GLB workflow. This document preserves the original v0.2.0 modeling history.
+
 The v0.2.0 exterior models are original, procedural interpretations of Amherst's historic architecture. The project's geographic snapshot is unchanged from v0.1.0. Building footprints, base elevations, height inputs and tree candidates retain their original provenance (see DATA_CREDITS.md); ornamental features, roof pitches, window layout, facade orientation, material colours, and inferred additions above the source masses are not survey-grade. No heritage photo, copyrighted texture, model, or reference project's artwork is bundled.
 
 | Inherited building label | Reference and observed cues | v0.2 interpretation |

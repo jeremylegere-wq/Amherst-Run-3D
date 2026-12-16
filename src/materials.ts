@@ -9,7 +9,7 @@ function textureSet(kind:Kind){
  const canvases=Array.from({length:3},()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return c})
  const images=canvases.map(c=>c.getContext('2d')!.createImageData(SIZE,SIZE))
  const noise=(x:number,y:number,f:number)=>{const a=x/SIZE*f,b=y/SIZE*f,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,sm=(t:number)=>t*t*(3-2*t),at=(i:number,j:number)=>cells[((i%f+f)%f)+((j%f+f)%f)*32];return T.MathUtils.lerp(T.MathUtils.lerp(at(i,j),at(i+1,j),sm(u)),T.MathUtils.lerp(at(i,j+1),at(i+1,j+1),sm(u)),sm(v))}
- const masonry=kind==='sandstone'||kind==='brick', cols=kind==='brick'?8:4,rows=kind==='brick'?24:7
+ const masonry=kind==='sandstone'||kind==='brick', cols=kind==='brick'?8:5,rows=kind==='brick'?24:8
  const stone=Array.from({length:cols*rows},()=>rand())
  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
   const fine=rand()-.5, coarse=noise(x,y,8)-.5, large=noise(x,y,4)-.5
@@ -17,8 +17,8 @@ function textureSet(kind:Kind){
   if(masonry){
    const row=Math.floor(y/SIZE*rows), xx=x/SIZE*cols+(row%2)*.5, col=Math.floor(xx)%cols, ry=(y/SIZE*rows)%1,rx=xx%1, mortar=Math.min(rx,1-rx)<.025||Math.min(ry,1-ry)<(kind==='brick'?.075:.034)
    const variation=stone[row*cols+col]-.5
-   if(mortar){shade=136+fine*14; height=46+fine*12; tint=[1.06,1.03,.99]}
-   else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=215+variation*42+coarse*(kind==='brick'?24:52)+fine*26+bevel*9;height=127+bevel*62+coarse*36+fine*25;tint=[1.03,1,.96]}
+   if(mortar){shade=(kind==='brick'?144:164)+fine*14; height=65+fine*12; tint=[1.06,1.03,.99]}
+   else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=216+variation*(kind==='brick'?33:25)+coarse*(kind==='brick'?24:43)+fine*31+bevel*9;height=127+bevel*52+coarse*43+fine*25;tint=[1.03,1,.96]}
   }else if(kind==='grass'){shade=198+large*18+coarse*18+fine*42;height=125+fine*20+coarse*15;tint=[1.03,1.04,.94]}
   else if(kind==='asphalt'){shade=184+fine*42+coarse*27+large*22;height=125+fine*36;rough=246}
   else if(kind==='gravel'){const grain=noise(x,y,32),stone=grain>.58||fine>.32;shade=stone?209+fine*44:162+coarse*31+large*22;height=stone?168+fine*38:105+fine*20;rough=247;tint=[1.03,1,.94]}
