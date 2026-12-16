@@ -1,9 +1,11 @@
-import {center,SpatialIndex,RoadIndex,renderableTree,type World,type Overview,type Building,type Tree,type Point,type Road,type Poly} from './world.ts'
+import {center,SpatialIndex,RoadIndex,renderableTree,type World,type Overview,type Building,type Tree,type Point,type Road,type Poly,type MapMark,type ParkVisit} from './world.ts'
+
+import {planPublicSpace,landscapedParks,type ParkPath,type ParkNode} from './public-spaces.ts'
 
 export type Lod='near'|'mid'|'far'
 export type ViewMode='walk'|'aerial'
 export type Bounds=[number,number,number,number]
-export type TilePayload={version:1|2;id:string;buildings:Building[];trees:Tree[];cellBounds?:Bounds;roads?:Road[];rails?:Point[][];parks?:Poly[];parking?:Poly[];water?:Poly[]}
+export type TilePayload={version:1|2;id:string;buildings:Building[];trees:Tree[];cellBounds?:Bounds;roads?:Road[];rails?:Point[][];parks?:Poly[];parking?:Poly[];water?:Poly[];marks?:MapMark[];parkPaths?:ParkPath[];parkNodes?:ParkNode[]}
 export type TileDescriptor={id:string;bounds:Bounds;cellBounds?:Bounds;buildings:number;trees:number}
 export type TileManifest={version:1|2;size:number;overview:Overview;tiles:TileDescriptor[];stats:{candidates:number;trees:number;buildings:number}}
 export const TILE_SIZE=192
@@ -73,7 +75,7 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
  const payloads=new Map<string,TilePayload>(),descriptors=new Map<string,TileDescriptor>()
  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
   const id='t'+i+'-'+j,cell:Bounds=[x0+i*size,z0+j*size,Math.min(x1,x0+(i+1)*size),Math.min(z1,z0+(j+1)*size)]
-  payloads.set(id,{version:2,id,cellBounds:cell,buildings:[],trees:[],roads:[],rails:[],parks:[],parking:[],water:[]})
+  payloads.set(id,{version:2,id,cellBounds:cell,buildings:[],trees:[],roads:[],rails:[],parks:[],parking:[],water:[],marks:[],parkPaths:[],parkNodes:[]})
   descriptors.set(id,{id,bounds:[...cell],cellBounds:cell,buildings:0,trees:0})
  }
  const ix=(x:number)=>Math.max(0,Math.min(nx-1,Math.floor((x-x0)/size))),iz=(z:number)=>Math.max(0,Math.min(nz-1,Math.floor((z-z0)/size)))
@@ -116,8 +118,20 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
    if(points.length>=3)tile[type]!.push({...p,points})
   }
  }
+ // Source point markers and inferred park details are assigned once. Expand the footprint
+ // descriptor for short overhangs, not the geographic coverage or source geometry.
+ for(const m of w.marks??[]){const {tile,desc}=slot(m.x,m.z);tile.marks!.push(m);expand(desc,[m.x,m.z],18)}
+ const parkVisits:ParkVisit[]=[]
+ for(const park of w.parks){if(!landscapedParks.includes(park.name??''))continue
+  const xs=park.points.map(p=>p[0]),zs=park.points.map(p=>p[1]),localTrees:Tree[]=[]
+  for(let i=ix(Math.min(...xs)-3);i<=ix(Math.max(...xs)+3);i++)for(let j=iz(Math.min(...zs)-3);j<=iz(Math.max(...zs)+3);j++)localTrees.push(...payloads.get('t'+i+'-'+j)!.trees)
+  const plan=planPublicSpace(w,park,localTrees,index,roads)
+  if(plan.visit)parkVisits.push(plan.visit)
+  for(const p of plan.paths){const {tile,desc}=slot((p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2);tile.parkPaths!.push(p);expand(desc,p.a,p.width);expand(desc,p.b,p.width)}
+  for(const p of plan.nodes){const {tile,desc}=slot(p.x,p.z);tile.parkNodes!.push(p);expand(desc,[p.x,p.z],p.radius+1)}
+ }
  const {trees:_,buildings:__,...rest}=w
- const overview:Overview={...rest,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
+ const overview:Overview={...rest,parkVisits,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
  const manifest:TileManifest={version:2,size,overview,tiles:[...descriptors.values()],stats:{candidates:w.trees.length,trees,buildings:w.buildings.length}}
  return {manifest,payloads}
 }

@@ -1,3 +1,4 @@
+import {planRoadMarks} from './road-marks.ts'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {SpatialIndex,RoadIndex,ground,landmarkView,center,type Point} from './world.ts'
@@ -134,6 +135,18 @@ async function boot(){
   const b=world.buildings.find(b=>b.name===label),v=b?landmarkView(b,world,index):null;if(!v)continue
   scenic.set(label,v);const option=document.createElement('option');option.value='scene:'+label;option.textContent=label;visit.append(option)
  }
+ for(const park of world.parkVisits??[]){
+  scenic.set('park:'+park.name,{x:park.point[0],z:park.point[1],yaw:Math.atan2(park.point[0]-park.focus[0],park.point[1]-park.focus[1]),pitch:-.075})
+  const option=document.createElement('option');option.value='scene:park:'+park.name;option.textContent=park.name;visit.append(option)
+ }
+ for(const marker of (world.marks??[]).filter(m=>m.kind==='crossing'&&m.style==='marked').sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))){
+  const q=planRoadMarks(world,{version:2,id:'preview',trees:[],buildings:[],marks:[marker]},index,roadIndex).crosswalks[0];if(!q)continue
+  const [ux,uz]=q.tangent,[mx,mz]=q.point,side=q.width/2+1.75
+  const view=[[-8,side],[8,-side],[-12,-side],[12,side]].map(([a,b])=>({x:mx+ux*a-uz*b,z:mz+uz*a+ux*b})).find(p=>!blocked(p.x,p.z)&&roadIndex.clearance(p.x,p.z)>.6)
+  if(!view)continue
+  scenic.set('crosswalk',{...view,yaw:Math.atan2(view.x-mx,view.z-mz),pitch:-.13})
+  const option=document.createElement('option');option.value='scene:crosswalk';option.textContent='Mapped crossing · '+q.road;visit.append(option);break
+ }
  const crossing=crossingsFor(world).find(c=>c.name==='Victoria St W')
  if(crossing){for(const d of [19,-19,27,-27]){const cx=crossing.x+crossing.road[0]*d,cz=crossing.z+crossing.road[1]*d;if(blocked(cx,cz))continue
   scenic.set('rail',{x:cx,z:cz,yaw:Math.atan2(cx-crossing.x,cz-crossing.z),pitch:-.12});const option=document.createElement('option');option.value='scene:rail';option.textContent='Railway · Victoria St W';visit.append(option);break}}
@@ -148,7 +161,7 @@ async function boot(){
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
- el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
+ el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Mapped street markers',world.marks?.length??0],['Landscaped parks',world.parkVisits?.length??0],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
  const photoTools=el('photo-tools'),photoFov=el<HTMLInputElement>('photo-fov'),photoStatus=el('photo-status')
  const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
  const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}

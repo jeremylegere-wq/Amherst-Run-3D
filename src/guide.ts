@@ -18,9 +18,9 @@ const buildingNotes:Record<string,{display?:string;kind:string;note:string;refer
 }
 export function buildGuide(w:Overview):Place[]{
  const out:Place[]=[]
- for(const name of ['Victoria Square','Dickey Park','Curry Park','Amherst Rotary Park']){
+ for(const name of ['Victoria Square','Dickey Park','Curry Park','Amherst Rotary Park','Christie Park']){
   const p=w.parks.find(p=>p.name===name);if(!p)continue
-  out.push({id:'park:'+name,name,kind:'Public space',point:center(p.points),note:name==='Victoria Square'?'The centre of this digital Amherst. The park outline and nearby memorial location come from the source map; modeled paths, benches and monument details are illustrative.':'A named park in the inherited map. The current landscape represents mapped open space rather than a surveyed inventory of park facilities.'})
+  out.push({id:'park:'+name,name,kind:'Public space',point:center(p.points),note:name==='Victoria Square'?'The centre of this digital Amherst. The park outline and nearby memorial location come from the source map; modeled paths, benches and monument details are illustrative.':'A named park in the inherited map. Its paths, seating and planting are generated within the mapped open-space boundary; they are not a surveyed inventory of facilities.'})
  }
  const memorial=w.landmarks.find(l=>l.kind==='cenotaph')
  if(memorial)out.push({id:'memorial',name:memorial.name,kind:'Memorial',point:[memorial.x,memorial.z],note:'The inherited map identifies the memorial location. The monument geometry and its surroundings are interpretive additions.'})

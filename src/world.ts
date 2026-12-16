@@ -5,9 +5,11 @@ export type Road = Poly & { type: string; width: number; surface?: string; bridg
 export type Footprint = Poly & { height:number; landmark?:string; tower:boolean; steeple:string; lidar:boolean; buildingType?:string; amenity?:string }
 export type Building = Footprint & { roof: string; roofHeight: number; ridgeAcross: boolean; material: string; color?: number[]|null; roofColor?: number[]|null; storeys?:number|null; sourceMaterial?:string }
 export type Terrain = { x:number; z:number; step:number; nx:number; nz:number; heights:ArrayLike<number>; unit?:number; woodland?:ArrayLike<number> }
-export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[] }
+export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[];marks?:MapMark[];parkVisits?:ParkVisit[] }
 export type Overview = Omit<World,'buildings'|'trees'> & {buildings:Footprint[]}
 export type Tree = World['trees'][number]
+export type MapMark={kind:'crossing'|'stop'|'signal'|'rail_crossing';x:number;z:number;style?:string}
+export type ParkVisit={name:string;point:Point;focus:Point}
 export function ground(t:Terrain,x:number,z:number):number {
  const fx=THREE.MathUtils.clamp((x-t.x)/t.step,0,t.nx-1), fz=THREE.MathUtils.clamp((z-t.z)/t.step,0,t.nz-1)
  const i=Math.floor(fx),j=Math.floor(fz),i1=Math.min(i+1,t.nx-1),j1=Math.min(j+1,t.nz-1)
@@ -73,5 +75,16 @@ export class RoadIndex {
  private *nearby(x:number,z:number,radius:number){for(let i=Math.floor((x-radius)/64);i<=Math.floor((x+radius)/64);i++)for(let j=Math.floor((z-radius)/64);j<=Math.floor((z+radius)/64);j++)yield* this.cells.get(i+','+j)||[]}
  nearest(x:number,z:number,radius=110){let distance=radius,name='';for(const s of this.nearby(x,z,radius)){if(!s.road.name)continue;const d=distSegment(x,z,s.a,s.b);if(d<distance){distance=d;name=s.road.name}}return name}
  distance(x:number,z:number,radius=100,namedOnly=false){let d=radius;for(const s of this.nearby(x,z,radius)){if(namedOnly&&!s.road.name)continue;d=Math.min(d,distSegment(x,z,s.a,s.b))}return d}
+ /** Project onto the nearest named, paved non-bridge road section. */
+ project(x:number,z:number,radius=24){
+  let best:{road:Road;point:Point;tangent:Point;distance:number}|null=null
+  for(const s of this.nearby(x,z,radius)){
+   if(!s.road.name||s.road.bridge||s.road.type==='lane'||s.road.surface==='gravel')continue
+   const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],l=Math.hypot(dx,dz);if(l<.001)continue
+   const f=THREE.MathUtils.clamp(((x-s.a[0])*dx+(z-s.a[1])*dz)/(l*l),0,1),q:Point=[s.a[0]+f*dx,s.a[1]+f*dz],d=Math.hypot(x-q[0],z-q[1])
+   if(d<=radius&&(!best||d<best.distance))best={road:s.road,point:q,tangent:[dx/l,dz/l],distance:d}
+  }
+  return best
+ }
  clearance(x:number,z:number,radius=20){let d=radius;for(const s of this.nearby(x,z,radius))d=Math.min(d,distSegment(x,z,s.a,s.b)-(s.road.width||6)/2);return d}
 }

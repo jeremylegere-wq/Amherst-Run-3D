@@ -27,7 +27,7 @@ test('substep walking prevents tunnelling, slides along walls and finds safe lan
  assert.deepEqual(walkStep([0,0],[0,0],blocked),[0,0])
 })
 test('field guide is anchored to mapped locations, proximity and storage are bounded',()=>{
- const places=buildGuide(w);assert.equal(places.length,18);assert.equal(new Set(places.map(p=>p.id)).size,places.length)
+ const places=buildGuide(w);assert.equal(places.length,19);assert.equal(new Set(places.map(p=>p.id)).size,places.length)
  for(const p of places){assert.ok(p.point.every(Number.isFinite));if(p.id.startsWith('building:'))assert.deepEqual(p.point,center(w.buildings.find(b=>b.name===p.id.slice(9)).points))}
  const station=places.find(p=>p.id==='building:Station')
  assert.equal(nearbyPlace(places,station.point)?.id,station.id);assert.equal(nearbyPlace(places,[12400,6500]),undefined)
@@ -54,7 +54,13 @@ test('place plaques use inherited names with finite geometry and named use infer
 })
 test('real generated near meshes carry their own collider anchors; far tree meshes are decorative',()=>{
  const mat=new T.MeshStandardMaterial(),materials=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal','lamp','litGlass','foliage'].map(k=>[k,mat])),tile=tileAt(...w.spawn),base=buildBase(w,materials,footprints),near=buildTile(w,tile,materials,footprints,'near'),far=buildTile(w,tile,materials,footprints,'far')
- assert.ok(base.userData.obstacles.length>=5);assert.ok(near.userData.obstacles.length>=tile.trees.length);assert.equal(far.userData.obstacles.length,0)
+ const monument=w.landmarks.find(l=>l.kind==='cenotaph')
+ assert.ok(base.userData.obstacles.some(o=>o.x===monument.x&&o.z===monument.z))
+ // New park furniture belongs to the owning streamed sector, not the always-loaded base.
+ const parkTile=tileAt(...w.parkVisits.find(p=>p.name==='Victoria Square').focus),parkGroup=buildTile(w,parkTile,materials,footprints,'near'),parkDetail=parkGroup.getObjectByName('public-space-detail')
+ assert.ok(parkDetail.userData.obstacles.length>=4)
+ assert.ok(parkDetail.userData.obstacles.every(o=>parkTile.parkNodes.some(n=>n.x===o.x&&n.z===o.z)))
+ assert.equal(far.getObjectByName('public-space-detail'),undefined);assert.ok(near.userData.obstacles.length>=tile.trees.length);assert.equal(far.userData.obstacles.length,0)
  const prop=near.userData.obstacles.find(o=>tile.trees.some(v=>v[0]===o.x&&v[1]===o.z));assert.ok(prop)
- for(const g of [base,near,far])disposeTile(g,materials)
+ for(const g of [base,near,far,parkGroup])disposeTile(g,materials)
 })

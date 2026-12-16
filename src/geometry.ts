@@ -12,6 +12,9 @@ import {buildCrossings,crossingsFor,railClear} from './railway.ts'
 import type {Obstacle} from './collision.ts'
 import {buildShoreline} from './shoreline.ts'
 import {buildPlaceLabels} from './place-labels.ts'
+import {buildPublicSpaces} from './public-spaces.ts'
+import {buildRoadMarks} from './road-marks.ts'
+import {buildVerge} from './verge-landscape.ts'
 type V=[number,number,number]
 class Batch {
  p:number[]=[];uv:number[]=[];colors:number[]=[]
@@ -19,8 +22,8 @@ class Batch {
  quad(a:V,b:V,c:V,d:V,uv:Point[],col:T.Color){this.tri(a,b,c,[uv[0],uv[1],uv[2]],col);this.tri(a,c,d,[uv[0],uv[2],uv[3]],col)}
  mesh(mat:T.Material){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3));g.computeVertexNormals();g.computeBoundingSphere();const m=new T.Mesh(g,mat);m.receiveShadow=true;m.castShadow=true;return m}
 }
-type Inst={p:V;s:V;ry?:number;color?:T.Color}
-function instances(g:T.BufferGeometry,mat:T.Material,list:Inst[],shadow=true){const mesh=new T.InstancedMesh(g,mat,list.length),dummy=new T.Object3D();list.forEach((v,i)=>{dummy.position.set(...v.p);dummy.scale.set(...v.s);dummy.rotation.set(0,v.ry||0,0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(v.color)mesh.setColorAt(i,v.color)});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.castShadow=shadow;mesh.receiveShadow=true;return mesh}
+type Inst={p:V;s:V;ry?:number;q?:T.Quaternion;color?:T.Color}
+function instances(g:T.BufferGeometry,mat:T.Material,list:Inst[],shadow=true){const mesh=new T.InstancedMesh(g,mat,list.length),dummy=new T.Object3D();list.forEach((v,i)=>{dummy.position.set(...v.p);dummy.scale.set(...v.s);dummy.rotation.set(0,v.ry||0,0);if(v.q)dummy.quaternion.copy(v.q);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(v.color)mesh.setColorAt(i,v.color)});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.castShadow=shadow;mesh.receiveShadow=true;return mesh}
 const white=new T.Color(0xffffff),flatUV=(p:V,scale=3):Point=>[p[0]/scale,p[2]/scale]
 function triangulate(p:Point[]){return T.ShapeUtils.triangulateShape(p.map(a=>new T.Vector2(...a)),[])}
 function subdivide(a:Point,b:Point,max:number):Point[]{const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/max));return Array.from({length:n+1},(_,i)=>[T.MathUtils.lerp(a[0],b[0],i/n),T.MathUtils.lerp(a[1],b[1],i/n)])}
@@ -197,18 +200,18 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if((parts.monument??parts.base)&&square&&monument){
   const {x,z}=monument,y=g(x,z);obstacles.push({x,z,halfX:1.65,halfZ:1.65,angle:0})
   // Path layout is illustrative, not survey data; monument location is inherited.
-  const paths:Point[][]=[[[x,z],[-17,-6],[-9,7]],[[x,z],[-24,-29]],[[x,z],[-53,-10],[-62,-6]]]
+  if(!regional){const paths:Point[][]=[[[x,z],[-17,-6],[-9,7]],[[x,z],[-24,-29]],[[x,z],[-53,-10],[-62,-6]]]
   const pathBatch=new Batch();for(const path of paths)for(let i=1;i<path.length;i++)strip(pathBatch,path[i-1],path[i],1.7,.17)
-  disk(pathBatch,[x,z],3.5,.18);const mesh=pathBatch.mesh(materials.concrete);mesh.castShadow=false;layer.add(mesh)
+  disk(pathBatch,[x,z],3.5,.18);const mesh=pathBatch.mesh(materials.concrete);mesh.castShadow=false;layer.add(mesh)}
   const stone=new T.Color(0xa8a6a0)
   for(const [i,sz] of [3.3,2.6,2.1,1.48].entries())memorial.push({p:[x,y+.16+i*.25,z],s:[sz,.25,sz],color:stone})
   memorial.push({p:[x,y+2.28,z],s:[.82,2.65,.82],color:new T.Color(0xc0bbb0)},{p:[x,y+3.72,z],s:[1.03,.28,1.03],color:stone},{p:[x,y+4.04,z],s:[.73,.36,.73],color:stone})
   for(const side of [-1,1])memorial.push({p:[x,y+1.85,z+side*.425],s:[.59,.97,.035],color:new T.Color(0x56534b)})
-  for(const [bx,bz,ry] of [[-26,-12,.35],[-44,-9,-.5],[-21,-23,.5],[-35,-25,-.3]]){if(index.blocked(bx,bz,1))continue;obstacles.push({x:bx,z:bz,halfX:.85,halfZ:.34,angle:ry});const by=g(bx,bz),at=(u:number,h:number,d:number):V=>[bx+Math.cos(ry)*u+Math.sin(ry)*d,by+h,bz-Math.sin(ry)*u+Math.cos(ry)*d]
+  if(!regional)for(const [bx,bz,ry] of [[-26,-12,.35],[-44,-9,-.5],[-21,-23,.5],[-35,-25,-.3]]){if(index.blocked(bx,bz,1))continue;obstacles.push({x:bx,z:bz,halfX:.85,halfZ:.34,angle:ry});const by=g(bx,bz),at=(u:number,h:number,d:number):V=>[bx+Math.cos(ry)*u+Math.sin(ry)*d,by+h,bz-Math.sin(ry)*u+Math.cos(ry)*d]
     for(let i=0;i<4;i++)benchSlats.push({p:at(0,.48,-.23+i*.14),s:[1.7,.065,.12],ry},{p:at(0,.65+i*.10,-.30),s:[1.7,.075,.07],ry})
     for(const u of [-.67,.67])benchLegs.push({p:at(u,.26,0),s:[.075,.5,.55],ry},{p:at(u,.64,-.28),s:[.07,.74,.07],ry})
   }
-  layer.add(instances(box,new T.MeshStandardMaterial({roughness:.86}),memorial),instances(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats),instances(box,materials.metal,benchLegs))
+  add(box,new T.MeshStandardMaterial({roughness:.86}),memorial);if(benchSlats.length)add(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats);add(box,materials.metal,benchLegs)
  }
  add(box,plain,details,!regional&&lod==='near')
  const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[]
@@ -216,7 +219,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
  const crown=new T.IcosahedronGeometry(1,lod==='far'?0:1),cp=crown.attributes.position
  for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
- crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
+ crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();if(regional&&lod==='near')n.lerp(new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i)),.28).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
  let treeCount=0
  for(const [x,z,h] of parts.trees){
   const r=seeded(featureSeed(x,z,7843)),y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<(regional&&woodlandAt(w.terrain,x,z)?.31:.12)
@@ -231,13 +234,17 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }
  if(lod==='far'){leaves.push({p:[x,y+h*.69,z],s:[radius,h*.31,radius],ry:rotation,color:new T.Color().setHSL(baseHue,baseSat,baseLight)});continue}
   obstacles.push({x,z,r:Math.max(.065,h*.023)});trunks.push({p:[x,y+h*.39,z],s:[Math.max(.065,h*.023),h*.78,Math.max(.065,h*.023)],ry:rotation})
-  const count=lod==='mid'?3:regional?(dense?6:4):dense?9:5
+  const count=lod==='mid'?3:regional?(dense?8:5):dense?9:5
   for(let i=0;i<count;i++){
    const angle=i*2.399+r()*.5,lift=i===0?.86:.55+r()*.28,spread=i===0?0:radius*(.38+r()*.34),scale=radius*(.48+r()*.25),c=new T.Color().setHSL(baseHue+(r()-.5)*.024,baseSat,baseLight+(r()-.5)*.09)
    leaves.push({p:[x+Math.cos(angle)*spread,y+h*lift,z+Math.sin(angle)*spread],s:conifer?[scale*.67,h*.20,scale*.67]:[scale,h*.19,scale*.95],ry:angle,color:c})
   }
   // Vertical branch stems support the lower crowns; extra geometry is limited to the central zone.
-  if(lod==='near'&&dense)for(let i=0;i<3;i++){const angle=i*2.094,rr=radius*.29;branches.push({p:[x+Math.cos(angle)*rr,y+h*.48,z+Math.sin(angle)*rr],s:[h*.009,h*.23,h*.009]})}
+  if(lod==='near'&&(dense||regional&&Math.hypot(x,z)<1500))for(let i=0;i<3;i++){
+   const angle=rotation+i*2.094,rr=radius*.65,dx=Math.cos(angle)*rr,dz=Math.sin(angle)*rr,dy=h*.24
+   const vec=new T.Vector3(dx,dy,dz)
+   branches.push({p:[x+dx/2,y+h*.40+dy/2,z+dz/2],s:[h*.012,vec.length(),h*.012],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize())})
+  }
  }
  if(trunks.length)add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:8),bark,trunks)
  add(column,bark,branches)
@@ -245,7 +252,10 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(gardens.length)add(crown,new T.MeshStandardMaterial({roughness:.95}),gardens,false)
  if(needles.length)add(new T.ConeGeometry(1,2,lod==='far'?6:9),lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles)
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
-  layer.add(buildStreetscape(w,local,lod,index,roadIndex),buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex))
+  const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
+  const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
+  layer.add(street,parks,marks,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[]]))
+
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
  }
  layer.userData.obstacles=obstacles

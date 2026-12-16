@@ -123,10 +123,11 @@ def export(root,out):
                 lo=max(0,math.ceil((a-ox)/step));hi=min(nx,math.ceil((c-ox)/step))
                 if hi>lo:mask[j*nx+lo:j*nx+hi]=b"\x01"*(hi-lo)
     landmarks=[{"name":a.get("label",""),"kind":a["kind"],"x":local([a["x"],a["y"]])[0],"z":local([a["x"],a["y"]])[1],**{k:a[k] for k in ("h","blade","phase","heading") if k in a}} for a in m["landmarks"] if inside((a["x"],a["y"]))]
+    marks=[{"kind":a["kind"],"x":local([a["x"],a["y"]])[0],"z":local([a["x"],a["y"]])[1],**({"style":a["style"]} if "style" in a else {})} for a in m.get("marks",[]) if a.get("kind") in ("crossing","stop","signal","rail_crossing") and inside((a["x"],a["y"]))]
     terrain={"x":local(b[:2])[0],"z":local(b[:2])[1],"step":e["step"],"nx":e["nx"],"nz":e["ny"],"unit":e["unit"],"heights":[]}
     dem=zlib.decompress(base64.b64decode(e["h16z"]))
     assert len(dem)==terrain["nx"]*terrain["nz"]*2
-    data={"version":2,"source":{"repository":"https://github.com/jeremylegere-wq/amherst-run","commit":SOURCE_SHA,"origin":[m["meta"]["origin_lat"],m["meta"]["origin_lon"]],"center":list(CENTER),"attribution":m["meta"]["attribution"],"elevation":e["attribution"],"trees":t["source"],"buildingHeights":h["source"],"licence":h["licence"],"blobs":SOURCES},"bounds":[*local(b[:2]),*local(b[2:])],"spawn":[0,0],"terrain":terrain,"roads":roads,"buildings":buildings,"parks":polygons(m["parks"]),"water":polygons(m["water"]),"parking":polygons(p["lots"]),"rails":[line for r in m["rails"] for line in lines(r["points"])],"trees":list(chosen.values()),"landmarks":landmarks,"woodlandPolygons":len(woods)}
+    data={"version":2,"source":{"repository":"https://github.com/jeremylegere-wq/amherst-run","commit":SOURCE_SHA,"origin":[m["meta"]["origin_lat"],m["meta"]["origin_lon"]],"center":list(CENTER),"attribution":m["meta"]["attribution"],"elevation":e["attribution"],"trees":t["source"],"buildingHeights":h["source"],"licence":h["licence"],"blobs":SOURCES},"bounds":[*local(b[:2]),*local(b[2:])],"spawn":[0,0],"terrain":terrain,"roads":roads,"buildings":buildings,"parks":polygons(m["parks"]),"water":polygons(m["water"]),"parking":polygons(p["lots"]),"rails":[line for r in m["rails"] for line in lines(r["points"])],"trees":list(chosen.values()),"landmarks":landmarks,"marks":marks,"woodlandPolygons":len(woods)}
     out.mkdir(parents=True,exist_ok=True)
     (out/"town.json").write_text(json.dumps(data,separators=(",",":"),ensure_ascii=False),encoding="utf8")
     (out/"terrain-height.bin").write_bytes(dem)
