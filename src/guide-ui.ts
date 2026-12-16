@@ -7,6 +7,7 @@ export class GuideUI {
  private nearby=byId<HTMLButtonElement>('nearby-place')
  private status=byId('guide-status')
  private marker=byId('waypoint-status')
+ private filter=byId<HTMLSelectElement>('guide-filter')
  private select?:Place
  private nearest?:Place
  private visited:Set<string>
@@ -21,11 +22,12 @@ export class GuideUI {
   this.places=places;this.pause=pause
   let saved:unknown=null;try{saved=localStorage.getItem('amherst-discoveries-v1')}catch{}
   this.visited=readDiscoveries(saved,places)
+  this.filter.onchange=()=>{this.select=this.visiblePlaces().find(p=>p.id===this.select?.id)??this.visiblePlaces()[0];this.render()}
   byId('guide-open').onclick=()=>this.open()
   byId('guide-close').onclick=()=>this.dialog.close()
   this.nearby.onclick=()=>this.inspect()
   byId('guide-waypoint').onclick=()=>{if(this.select){this.target=this.select;this.lastMarker='';this.dialog.close();this.updateMarker()}}
-  byId('guide-discover').onclick=()=>{if(this.select&&this.walking&&Math.hypot(this.position[0]-this.select.point[0],this.position[1]-this.select.point[1])<=discoveryRadius){this.discover(this.select);this.render()}}
+  byId('guide-discover').onclick=()=>{if(this.select&&this.walking&&Math.hypot(this.position[0]-this.select.point[0],this.position[1]-this.select.point[1])<=discoveryRadius){this.discover(this.select);if(this.filter.value==='unvisited')this.filter.value=this.select.trail?'district':'all';this.render()}}
   byId('waypoint-clear').onclick=()=>{this.target=undefined;this.updateMarker()}
  }
  get waypoint(){return this.target}
@@ -33,19 +35,22 @@ export class GuideUI {
  get near(){return this.nearest}
  open(place?:Place){
   this.pause();this.select=place??this.nearest??this.select??this.places[0]
+  if(this.select&&!this.visiblePlaces().some(p=>p.id===this.select?.id))this.filter.value=this.select.trail?'district':'all'
   if(!this.dialog.open)this.dialog.showModal()
   this.render()
  }
  inspect(){if(this.nearest&&this.walking){this.discover(this.nearest);this.open(this.nearest)}else this.open()}
  private discover(p:Place){this.visited.add(p.id);try{localStorage.setItem('amherst-discoveries-v1',JSON.stringify([...this.visited]))}catch{}}
+ private visiblePlaces(){return this.places.filter(p=>this.filter.value==='district'?p.trail:this.filter.value==='unvisited'?!this.visited.has(p.id):true)}
  private render(){
   this.status.textContent=this.visited.size+' / '+this.places.length+' places visited'
+  const trail=this.places.filter(p=>p.trail);byId('trail-progress').textContent=trail.filter(p=>this.visited.has(p.id)).length+' / '+trail.length+' district stops visited'
   this.list.replaceChildren()
-  for(const p of this.places){
+  for(const p of this.visiblePlaces()){
    const b=document.createElement('button');b.type='button';b.className='guide-entry';b.dataset.placeId=p.id;b.setAttribute('aria-pressed',String(p.id===this.select?.id))
    const title=document.createElement('span'),state=document.createElement('small');title.textContent=p.name;state.textContent=this.visited.has(p.id)?'Visited':p.kind;b.append(title,state);b.onclick=()=>{this.select=p;this.render();this.list.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true})};this.list.append(b)
   }
-  const p=this.select;if(!p)return
+  const p=this.select;byId('guide-detail').hidden=!p;if(!p)return
   byId('guide-place-name').textContent=p.name;byId('guide-category').textContent=p.kind
   byId('guide-note').textContent=p.note
   byId('guide-distance').textContent=Math.round(Math.hypot(this.position[0]-p.point[0],this.position[1]-p.point[1]))+' m away · '+bearing(this.position,p.point)

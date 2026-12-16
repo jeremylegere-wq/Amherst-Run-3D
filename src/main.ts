@@ -1,3 +1,4 @@
+import {DISTRICTS,districtAt,districtDefinition} from './districts.ts'
 import {ParkActivity} from './park-activity.ts'
 import {QUALITY,qualityPixelRatio,renderQuality} from './quality.ts'
 import {planRoadMarks} from './road-marks.ts'
@@ -145,6 +146,10 @@ async function boot(){
   const b=world.buildings.find(b=>b.name===label),v=b?landmarkView(b,world,index):null;if(!v)continue
   scenic.set(label,v);const option=document.createElement('option');option.value='scene:'+label;option.textContent=label;visit.append(option)
  }
+ for(const stop of world.districtStops??[]){
+  scenic.set('district:'+stop.kind,{x:stop.point[0],z:stop.point[1],yaw:Math.atan2(stop.point[0]-stop.focus[0],stop.point[1]-stop.focus[1]),pitch:-.045})
+  const option=document.createElement('option');option.value='scene:district:'+stop.kind;option.textContent='District trail · '+districtDefinition(stop.kind).label+' · '+stop.road;visit.append(option)
+ }
  for(const park of world.parkVisits??[]){
   scenic.set('park:'+park.name,{x:park.point[0],z:park.point[1],yaw:Math.atan2(park.point[0]-park.focus[0],park.point[1]-park.focus[1]),pitch:-.075})
   const option=document.createElement('option');option.value='scene:park:'+park.name;option.textContent=park.name;visit.append(option)
@@ -171,7 +176,7 @@ async function boot(){
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
- el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Mapped street markers',world.marks?.length??0],['Landscaped parks',world.parkVisits?.length??0],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
+ el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Mapped street markers',world.marks?.length??0],['Landscaped parks',world.parkVisits?.length??0],['District trail stops',world.districtStops?.length??0],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
  const photoTools=el('photo-tools'),photoFov=el<HTMLInputElement>('photo-fov'),photoStatus=el('photo-status')
  const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
  const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}
@@ -201,23 +206,31 @@ async function boot(){
  document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{const key=b.dataset.key!;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=()=>keys.delete(key)})
  const map=el<HTMLCanvasElement>('map'),ctx=map.getContext('2d')!,base=document.createElement('canvas');base.width=base.height=240
  const bc=base.getContext('2d')!,B=world.bounds
+ const districtToggle=el<HTMLButtonElement>('district-toggle'),districtLegend=el('district-legend'),df=world.districtField,districtMap=document.createElement('canvas')
+ let districtsVisible=false
+ districtToggle.hidden=!df
+ if(df){districtMap.width=df.nx;districtMap.height=df.nz;const c=districtMap.getContext('2d')!;for(let j=0;j<df.nz;j++)for(let i=0;i<df.nx;i++){c.fillStyle=DISTRICTS[Number(df.cells[j*df.nx+i])].color;c.fillRect(i,j,1,1)}
+  for(const d of DISTRICTS){const label=document.createElement('span'),sw=document.createElement('i');sw.style.background=d.color;label.append(sw,document.createTextNode(d.label));districtLegend.append(label)}
+ }
  let region=false,mapBounds:[number,number,number,number]=[0,0,0,0],mapScale=1,mapOffsetX=0,mapOffsetZ=0,lastMapX=Infinity,lastMapZ=Infinity
  const mx=(v:number)=>(v-mapBounds[0])*mapScale+mapOffsetX,mz=(v:number)=>(v-mapBounds[1])*mapScale+mapOffsetZ
  const features=[...world.water.map(p=>({...p,kind:'water'})),...world.parks.map(p=>({...p,kind:'park'})),...world.buildings.map(p=>({...p,kind:p.landmark?'landmark':'building'})),...world.roads.map(p=>({...p,kind:'road'}))].map(p=>{const xs=p.points.map(v=>v[0]),zs=p.points.map(v=>v[1]);return {...p,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}})
  function drawMap(){
   mapBounds=region?B:[x-650,z-650,x+650,z+650];mapScale=240/Math.max(mapBounds[2]-mapBounds[0],mapBounds[3]-mapBounds[1]);mapOffsetX=(240-(mapBounds[2]-mapBounds[0])*mapScale)/2;mapOffsetZ=(240-(mapBounds[3]-mapBounds[1])*mapScale)/2
   bc.fillStyle='#25382e';bc.fillRect(0,0,240,240);bc.fillStyle='#85987b';bc.fillRect(mx(B[0]),mz(B[1]),(B[2]-B[0])*mapScale,(B[3]-B[1])*mapScale)
+  if(df&&districtsVisible){bc.save();bc.beginPath();bc.rect(mx(B[0]),mz(B[1]),(B[2]-B[0])*mapScale,(B[3]-B[1])*mapScale);bc.clip();bc.imageSmoothingEnabled=true;bc.globalAlpha=.84;bc.drawImage(districtMap,mx(df.x-df.step/2),mz(df.z-df.step/2),df.step*df.nx*mapScale,df.step*df.nz*mapScale);bc.restore()}
   for(const p of features){const b=p.bounds,m=mapBounds;if(b[0]>m[2]||b[2]<m[0]||b[1]>m[3]||b[3]<m[1])continue
    bc.beginPath();p.points.forEach((a,i)=>i?bc.lineTo(mx(a[0]),mz(a[1])):bc.moveTo(mx(a[0]),mz(a[1])))
    if(p.kind==='road'){bc.strokeStyle='#425049';bc.lineWidth=Math.max(region?.4:.8,('width' in p?Number(p.width):6)*mapScale);bc.stroke()}else{bc.closePath();bc.fillStyle=p.kind==='water'?'#648995':p.kind==='park'?'#567a4d':p.kind==='landmark'?'#a67858':'#d8cbb1';bc.fill()}
   }
   bc.strokeStyle='#645343';bc.lineWidth=region?.55:1.25
   for(const rail of world.rails){bc.beginPath();rail.forEach((p,i)=>i?bc.lineTo(mx(p[0]),mz(p[1])):bc.moveTo(mx(p[0]),mz(p[1])));bc.stroke()}
-  if(!region)for(const p of places){bc.fillStyle='#f0d5a1';bc.beginPath();bc.arc(mx(p.point[0]),mz(p.point[1]),2.2,0,Math.PI*2);bc.fill()}
+  for(const p of places.filter(p=>!region||districtsVisible&&p.trail)){bc.fillStyle=p.trail?'#ffe9b0':'#f0d5a1';bc.beginPath();bc.arc(mx(p.point[0]),mz(p.point[1]),p.trail?3.2:2.2,0,Math.PI*2);bc.fill();if(p.trail){bc.strokeStyle='#354535';bc.lineWidth=1;bc.stroke()}}
   if(region)for(const l of world.landmarks){if(l.kind==='cenotaph')continue;bc.fillStyle=l.kind==='turbine'?'#e4d5bd':'#f3bc6f';bc.beginPath();bc.arc(mx(l.x),mz(l.z),l.kind==='turbine'?1.3:3,0,Math.PI*2);bc.fill()}
   lastMapX=x;lastMapZ=z;el('map-scale').textContent=region?'17.7 km':'1.3 km'
  }
  const mapToggle=el<HTMLButtonElement>('map-toggle');mapToggle.onclick=()=>{region=!region;mapToggle.textContent=region?'Region':'Local';mapToggle.setAttribute('aria-pressed',String(region));drawMap()}
+ districtToggle.onclick=()=>{districtsVisible=!districtsVisible;districtToggle.setAttribute('aria-pressed',String(districtsVisible));districtLegend.hidden=!districtsVisible;drawMap()}
  map.onclick=e=>{const r=map.getBoundingClientRect(),px=(e.clientX-r.left)*240/r.width,pz=(e.clientY-r.top)*240/r.height,a=(px-mapOffsetX)/mapScale+mapBounds[0],b=(pz-mapOffsetZ)/mapScale+mapBounds[1];if(a>=B[0]&&a<=B[2]&&b>=B[1]&&b<=B[3])jump(a,b)}
  drawMap()
  const bootTime=performance.now();let ready=false,previous=bootTime,lastUI=0,frameCount=0,dirty=true;const lastRendered=new T.Vector3(Infinity,Infinity,Infinity);let renderedYaw=Infinity,renderedPitch=Infinity
@@ -276,7 +289,7 @@ async function boot(){
  audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
  if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
- el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
+ el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;if(df){const d=districtAt(df,x,z);el('district-label').textContent=districtDefinition(d).label+' · inferred';canvas.dataset.district=d}el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
  const stream=el('stream');stream.textContent=stats.errors?`Retrying ${stats.errors} sector(s) · ${stats.loaded}/${stats.wanted}`:`${stats.loaded}/${stats.wanted} sectors · ${stats.near} detailed`;stream.title=`Near ${stats.near} · Mid ${stats.mid} · Far ${stats.far} · ${stats.pending} pending`
  el('activity-status').textContent=activityEnabled?activity.countCars+' cars · '+(activity.countPeople+parkActivity.walkers.length)+' people':'World activity off';if(mode==='drive'&&playerCar)el('speed-value').textContent=String(Math.round(Math.abs(playerCar.speed)*3.6));if(driveMessageUntil&&now>driveMessageUntil){el('drive-message').hidden=true;driveMessageUntil=0}
  canvas.dataset.mode=mode;canvas.dataset.speed=String(playerCar&&mode==='drive'?playerCar.speed.toFixed(3):'0');canvas.dataset.actorDistance=activity.distanceTravelled.toFixed(2);canvas.dataset.cars=String(activity.countCars);canvas.dataset.people=String(activity.countPeople+parkActivity.walkers.length);canvas.dataset.parkPeople=String(parkActivity.walkers.length);canvas.dataset.parkDistance=parkActivity.distanceTravelled.toFixed(2);canvas.dataset.activity=String(activityEnabled);canvas.dataset.obstacles=String(obstacles.count);canvas.dataset.discoveries=String(guide.count);canvas.dataset.nearPlace=guide.near?.id??'';canvas.dataset.waypoint=guide.waypoint?.id??'';canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.cached=String(stats.cached);canvas.dataset.cacheHits=String(stats.cacheHits);canvas.dataset.quality=quality;canvas.dataset.shadowSize=String(QUALITY[quality].shadows);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0);el('render-metrics').textContent=metrics?metrics.width+' × '+metrics.height+' px · '+Math.round(metrics.triangles/1000).toLocaleString()+'k triangles · '+metrics.calls+' draw calls':'';el('cache-metrics').textContent=stats.cached+' recent sectors · '+stats.cacheHits+' reused'

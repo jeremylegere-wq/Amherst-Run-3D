@@ -1,3 +1,5 @@
+import {blendDistrictTint} from './districts.ts'
+import {buildFrontages} from './frontages.ts'
 import * as T from 'three'
 import {type World,type Overview,type Building,type Tree,type Point,ground,center,SpatialIndex,seeded,featureSeed,renderableTree,distSegment,inPolygon,streetEdge,RoadIndex} from './world.ts'
 import type {makeMaterials} from './materials.ts'
@@ -38,7 +40,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const [x0,z0,x1,z1]=local?.cellBounds??w.bounds,step=local?.cellBounds?w.terrain.step:5
  const plane=new T.PlaneGeometry(x1-x0,z1-z0,Math.round((x1-x0)/step),Math.round((z1-z0)/step));plane.rotateX(-Math.PI/2)
  const pos=plane.attributes.position,uv=plane.attributes.uv,normals=plane.attributes.normal,terrainColors:number[]=[],cols=Math.round((x1-x0)/step)+1
- for(let i=0;i<pos.count;i++){const x=local?.cellBounds?x0+(i%cols)*step:pos.getX(i)+(x0+x1)/2,z=local?.cellBounds?z0+Math.floor(i/cols)*step:pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5);const tint=.90+.05*Math.sin(x*.037+Math.cos(z*.026))+.04*Math.cos(z*.061+x*.019)+.04*Math.sin((x-z)*.011)+.055*Math.sin(x*.0023+z*.002)*Math.cos(z*.0041-x*.001);const t=w.terrain,ix=Math.round((x-t.x)/t.step),iz=Math.round((z-t.z)/t.step),wood=t.woodland?.[iz*t.nx+ix]??0;terrainColors.push(...(regional?landscapeTint(t,x,z):[tint*(wood?.63:1),tint*(wood?.79:1),tint*(wood?.63:.99)]));if(local?.cellBounds){const n=new T.Vector3(g(x-step,z)-g(x+step,z),step*2,g(x,z-step)-g(x,z+step)).normalize();normals.setXYZ(i,n.x,n.y,n.z)}}
+ for(let i=0;i<pos.count;i++){const x=local?.cellBounds?x0+(i%cols)*step:pos.getX(i)+(x0+x1)/2,z=local?.cellBounds?z0+Math.floor(i/cols)*step:pos.getZ(i)+(z0+z1)/2;pos.setXYZ(i,x,g(x,z),z);uv.setXY(i,x/5,z/5);const tint=.90+.05*Math.sin(x*.037+Math.cos(z*.026))+.04*Math.cos(z*.061+x*.019)+.04*Math.sin((x-z)*.011)+.055*Math.sin(x*.0023+z*.002)*Math.cos(z*.0041-x*.001);const t=w.terrain,ix=Math.round((x-t.x)/t.step),iz=Math.round((z-t.z)/t.step),wood=t.woodland?.[iz*t.nx+ix]??0;terrainColors.push(...(regional?blendDistrictTint(landscapeTint(t,x,z),w.districtField,x,z):[tint*(wood?.63:1),tint*(wood?.79:1),tint*(wood?.63:.99)]));if(local?.cellBounds){const n=new T.Vector3(g(x-step,z)-g(x+step,z),step*2,g(x,z-step)-g(x,z+step)).normalize();normals.setXYZ(i,n.x,n.y,n.z)}}
  plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
  if(!local?.cellBounds)plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.name="terrain";terrain.receiveShadow=true;layer.add(terrain)
  }
@@ -266,7 +268,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
   const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
   const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
-  layer.add(street,parks,marks,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[]]))
+  const front=buildFrontages(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[],...marks.userData.obstacles??[]])
+  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[]]))
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
  }

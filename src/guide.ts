@@ -1,6 +1,7 @@
+import {districtDefinition} from './districts.ts'
 import {center,type Overview,type Point} from './world.ts'
 import {crossingsFor} from './railway.ts'
-export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string}
+export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string;trail?:boolean}
 /** A small hand-curated field guide anchored only to inherited source features. */
 const buildingNotes:Record<string,{display?:string;kind:string;note:string;reference?:string}>={
  'Court House':{kind:'Heritage',note:'Explore the five-bay civic façade, fan-shaped masonry detail, layered cornice and interpreted central entry. The mapped footprint anchors this original model.',reference:'https://courts.ns.ca/education/history-of-nova-scotia-courts'},
@@ -30,6 +31,7 @@ export function buildGuide(w:Overview):Place[]{
  }
  const c=crossingsFor(w).find(c=>c.name==='Victoria St W')
  if(c)out.push({id:'rail:victoria',name:'Victoria Street West railway',kind:'Rail infrastructure',point:[c.x,c.z],note:'The source road and rail centrelines intersect here. The visible track deck and grooves are inferred details, not a verified inventory of operating railway crossings or signals.'})
+ for(const stop of w.districtStops??[]){const d=districtDefinition(stop.kind);out.push({id:'district:'+stop.kind,name:d.label+' · '+stop.road,kind:'District trail',point:stop.point,trail:true,note:d.note+' This is a visual interpretation of mapped features, not official zoning or a surveyed facility.'})}
  return out
 }
 export const discoveryRadius=85

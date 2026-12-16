@@ -67,3 +67,6 @@
 @media(max-width:700px){.mini-actions{flex-wrap:wrap;gap:4px}.mini-actions button{padding:6px;font-size:10px}}
 
 .quality-settings{margin:10px 0 0;padding-top:10px;border-top:1px solid #dec7a32e}.quality-settings select{width:100%;margin-bottom:6px}.render-metrics{display:block;font-size:11px;color:#c7c8b8;line-height:1.5}.environment-panel{max-height:calc(100dvh - 95px);overflow:auto}
+
+#district-toggle{font-size:10px;padding:3px 6px;border-radius:3px}#district-toggle[aria-pressed="true"]{background:#ebc98f;color:#193326}#district-legend{display:grid;grid-template-columns:1fr;gap:3px;margin:5px 0 8px;font-size:9px;color:#ece3d2}#district-legend span{display:flex;align-items:center;gap:5px}#district-legend i{width:9px;height:9px;border-radius:2px;flex:none}#district-label{display:block;font-size:10px;color:#e0d4bb;margin-top:3px}.guide-filter{display:flex;align-items:center;gap:10px;font-size:12px;margin:0 0 10px}.guide-filter select{padding:6px 10px}#trail-progress{font-size:12px;color:#e9ca96;margin:3px 0 9px}
+@media(max-height:650px){#district-legend{grid-template-columns:1fr 1fr;font-size:8px;max-height:80px;overflow:auto}}

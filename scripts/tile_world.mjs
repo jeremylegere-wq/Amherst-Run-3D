@@ -12,8 +12,9 @@ const raw=readFileSync(resolve(cache,'terrain-height.bin')),heights=new Int16Arr
 if(raw.byteLength!==heights.length*2)throw Error('Invalid elevation binary')
 for(let i=0;i<heights.length;i++)heights[i]=raw.readInt16LE(i*2)
 w.terrain.heights=heights
+w.terrain.woodland=readFileSync(resolve(cache,'woodland.bin'))
 const {manifest,payloads}=partitionTown(w)
-manifest.overview.terrain={...manifest.overview.terrain,heights:[]}
+manifest.overview.terrain={...manifest.overview.terrain,heights:[],woodland:undefined}
 rmSync(out,{recursive:true,force:true});mkdirSync(out,{recursive:true})
 writeFileSync(resolve(out,'manifest.json'),JSON.stringify(manifest))
 for(const [id,tile] of payloads)writeFileSync(resolve(out,id+'.json'),JSON.stringify(tile))

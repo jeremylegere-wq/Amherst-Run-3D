@@ -1,10 +1,20 @@
 # Amherst Run 3D
 
-**Milestone 12 — Exploration polish and performance (v0.12.0)**
+**Milestone 13 — District character and exploration depth (v0.13.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
+
+Seven inferred townscape/landscape types, gentle blended ground colours, new original frontage and countryside details, a togglable character map and six source-road trail stops. Explore with the Travel selector, **E** to discover, and **J** to filter the field guide by district trail. The 25 total discoveries retain previous progress. The character field is an artistic inference, not official zoning. See [DISTRICT_CHARACTER.md](DISTRICT_CHARACTER.md).
+
+Actual v0.13.0 WebGL browser captures:
+
+![Residential district trail](docs/m13-residential.jpg)
+
+![Woodland-edge trail](docs/m13-woodland.jpg)
+
+[Commercial district](docs/m13-commercial.jpg) · [District field guide](docs/m13-guide.jpg) · [Regional character map](docs/m13-map.jpg)
 
 More varied building finishes and window patterns, park visitors, graphics quality presets and lightweight streamed medium-detail geometry and sector reuse. See [POLISH_AND_PERFORMANCE.md](POLISH_AND_PERFORMANCE.md). The mapped geography is unchanged.
 
@@ -193,6 +203,7 @@ amherst-run-3d/
   tests/craft.test.mjs       # source identity, roof, relief, LOD and GLB validation
   tests/immersion.test.mjs   # camera, weather grip, audio, junctions and water edges
   tests/mobility.test.mjs    # lane alignment, activity budgets, driving and mesh capacity
+  tests/districts.test.mjs   # character field, trails and original frontage details
   tests/exploration.test.mjs # collisions, guide, rail and labels
   tests/presentation.test.mjs # visual mode, pixel budget, safe loading approaches
   tests/visual.test.mjs      # source classification and visual safety invariants
@@ -220,7 +231,8 @@ The first build fetches and caches them, subsequent builds use the verified loca
 10. **M10: Landmark craftsmanship and wider visual fidelity** — implemented v0.10.0. Eight individually authored landmark assemblies, continuous interpreted roofs over complex footprints, close-up façade relief, and editable GLB asset export. See [ARCHITECTURAL_CRAFT.md](ARCHITECTURAL_CRAFT.md).
 11. **M11: Streetscape and landscape refinement** — implemented v0.11.0. Five landscaped parks, inferred walkways and furniture, source-linked marked crosswalks and roadside devices, verge planting and refined tree branches. See [PUBLIC_SPACES.md](PUBLIC_SPACES.md).
 12. **M12: Exploration polish and performance** — implemented v0.12.0. Distinct facade finishes, new window patterns, textured foliage, path-based park visitors, three rendering quality presets, reduced intermediate-tier geometry and bounded decoded sector reuse. See [POLISH_AND_PERFORMANCE.md](POLISH_AND_PERFORMANCE.md).
-13. **M13: District character and exploration depth** — refine distinctive street blocks and landscape transitions, add original environmental storytelling and explore additional licensed geospatial layers. Profile physical GPU hardware where available.
+13. **M13: District character and exploration depth** — implemented v0.13.0. Seven inferred character types, seamless terrain material tints, six discoverable district trail stops, map overlay, original frontage details and guide filtering. See [DISTRICT_CHARACTER.md](DISTRICT_CHARACTER.md).
+14. **M14: Townscape coherence** — enrich silhouettes and commercial/industrial street clusters; investigate detailed materials and profile physical GPU hardware where available.
 12. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations

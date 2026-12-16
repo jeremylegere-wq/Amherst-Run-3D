@@ -27,7 +27,7 @@ test('substep walking prevents tunnelling, slides along walls and finds safe lan
  assert.deepEqual(walkStep([0,0],[0,0],blocked),[0,0])
 })
 test('field guide is anchored to mapped locations, proximity and storage are bounded',()=>{
- const places=buildGuide(w);assert.equal(places.length,19);assert.equal(new Set(places.map(p=>p.id)).size,places.length)
+ const places=buildGuide(w);assert.equal(places.length,25);assert.equal(new Set(places.map(p=>p.id)).size,places.length)
  for(const p of places){assert.ok(p.point.every(Number.isFinite));if(p.id.startsWith('building:'))assert.deepEqual(p.point,center(w.buildings.find(b=>b.name===p.id.slice(9)).points))}
  const station=places.find(p=>p.id==='building:Station')
  assert.equal(nearbyPlace(places,station.point)?.id,station.id);assert.equal(nearbyPlace(places,[12400,6500]),undefined)
