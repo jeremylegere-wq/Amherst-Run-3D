@@ -136,6 +136,10 @@ async function boot(){
  const visit=el<HTMLSelectElement>('landmark')
  for(const name of heritageNames){const building=world.buildings.find(b=>b.name===name);if(!building)continue;const viewpoint=landmarkView(building,world,index);if(!viewpoint)continue;const option=document.createElement('option');option.value=name;option.textContent=name==='Station'?'Railway Station':name;visit.append(option)}
  const scenic=new Map<string,NonNullable<ReturnType<typeof landmarkView>>>()
+ for(const study of world.townscapeStudies??[]){
+  scenic.set('study:'+study.id,{x:study.point[0],z:study.point[1],yaw:Math.atan2(study.point[0]-study.focus[0],study.point[1]-study.focus[1]),pitch:study.pitch})
+  const option=document.createElement('option');option.value='scene:study:'+study.id;option.textContent=study.label;visit.append(option)
+ }
  // Select survey-tagged, road-adjacent examples instead of arbitrary hard-coded tourist positions.
  for(const [tag,label] of [['house','Residential street'],['commercial','Commercial streetscape'],['industrial','Industrial streetscape']]){
   const candidates=world.buildings.filter(b=>(tag==='commercial'?['commercial','retail'].includes(b.buildingType??''):b.buildingType===tag)&&!b.landmark&&footprintArea(b.points)>(tag==='house'?55:tag==='commercial'?90:180)&&b.points.length>=4&&Math.hypot(...center(b.points))>(tag==='house'?420:tag==='commercial'?120:900)&&roadIndex.distance(...center(b.points),100,true)<55).sort((a,b)=>Math.hypot(...center(a.points))-Math.hypot(...center(b.points)))
@@ -188,6 +192,7 @@ async function boot(){
  const requestCapture=()=>{if(photo&&!capturePending){capturePending=true;photoStatus.textContent='Saving PNG…'}}
  el('photo-open').onclick=openPhoto;el('photo-close').onclick=closePhoto;el('photo-hide').onclick=hidePhotoTools
  el('photo-save').onclick=requestCapture;el('photo-reset').onclick=()=>{if(photo){photo=new PhotoCamera(photo.anchor);syncLens();keys.clear();forceAtmosphere=true}}
+ el('photo-roof').onclick=()=>{if(photo){photo.roofView();syncLens();keys.clear();forceAtmosphere=true;photoStatus.textContent='Elevated architectural view · Reset view to return.'}}
  photoFov.oninput=()=>{photo?.lens(Number(photoFov.value));syncLens()}
  document.addEventListener('keydown',e=>{if(photo){
   if(e.code==='Escape'||(!e.repeat&&e.code==='KeyP')){e.preventDefault();closePhoto();return}

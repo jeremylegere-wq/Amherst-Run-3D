@@ -1,3 +1,4 @@
+import type {TownscapeStudy} from './townscape.ts'
 import type {DistrictField,DistrictStop} from './districts.ts'
 import * as THREE from 'three'
 export type Point = [number, number]
@@ -6,7 +7,7 @@ export type Road = Poly & { type: string; width: number; surface?: string; bridg
 export type Footprint = Poly & { height:number; landmark?:string; tower:boolean; steeple:string; lidar:boolean; buildingType?:string; amenity?:string }
 export type Building = Footprint & { roof: string; roofHeight: number; ridgeAcross: boolean; material: string; color?: number[]|null; roofColor?: number[]|null; storeys?:number|null; sourceMaterial?:string }
 export type Terrain = { x:number; z:number; step:number; nx:number; nz:number; heights:ArrayLike<number>; unit?:number; woodland?:ArrayLike<number> }
-export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[];marks?:MapMark[];parkVisits?:ParkVisit[];districtField?:DistrictField;districtStops?:DistrictStop[];parkPaths?:{park:string;a:Point;b:Point;width:number;surface:'paved'|'gravel'}[] }
+export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[];marks?:MapMark[];parkVisits?:ParkVisit[];districtField?:DistrictField;districtStops?:DistrictStop[];townscapeStudies?:TownscapeStudy[];parkPaths?:{park:string;a:Point;b:Point;width:number;surface:'paved'|'gravel'}[] }
 export type Overview = Omit<World,'buildings'|'trees'> & {buildings:Footprint[]}
 export type Tree = World['trees'][number]
 export type MapMark={kind:'crossing'|'stop'|'signal'|'rail_crossing';x:number;z:number;style?:string}

@@ -50,6 +50,8 @@ export class PhotoCamera{
  hidden=false
  constructor(frame:CameraFrame){this.anchor={...frame};this.frame={...frame}}
  look(dx:number,dy:number){this.frame.yaw=angle(this.frame.yaw-dx*.0023);this.frame.pitch=clamp(this.frame.pitch-dy*.0023,-1.52,1.52)}
+ /** A bounded architectural overview, with no player or streaming-position change. */
+ roofView(){this.frame={...this.anchor,y:this.anchor.y+12,pitch:-.48,fov:62}}
  lens(fov:number){if(Number.isFinite(fov))this.frame.fov=clamp(fov,28,95)}
  move(input:PhotoInput,dt:number,g:Ground,bounds:[number,number,number,number]){
   const p=this.frame,h=this.anchor,n=Math.max(1,Math.hypot(input.forward,input.side,input.vertical)),d=clamp(dt,0,.1)*(input.faster?18:6)/n

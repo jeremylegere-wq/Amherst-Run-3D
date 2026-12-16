@@ -70,3 +70,5 @@
 
 #district-toggle{font-size:10px;padding:3px 6px;border-radius:3px}#district-toggle[aria-pressed="true"]{background:#ebc98f;color:#193326}#district-legend{display:grid;grid-template-columns:1fr;gap:3px;margin:5px 0 8px;font-size:9px;color:#ece3d2}#district-legend span{display:flex;align-items:center;gap:5px}#district-legend i{width:9px;height:9px;border-radius:2px;flex:none}#district-label{display:block;font-size:10px;color:#e0d4bb;margin-top:3px}.guide-filter{display:flex;align-items:center;gap:10px;font-size:12px;margin:0 0 10px}.guide-filter select{padding:6px 10px}#trail-progress{font-size:12px;color:#e9ca96;margin:3px 0 9px}
 @media(max-height:650px){#district-legend{grid-template-columns:1fr 1fr;font-size:8px;max-height:80px;overflow:auto}}
+
+.photo-actions{flex-wrap:wrap;gap:6px}.photo-actions button{flex:1 0 auto;padding:7px 9px}

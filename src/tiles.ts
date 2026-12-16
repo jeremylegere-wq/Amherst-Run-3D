@@ -1,3 +1,4 @@
+import {planTownscapeStudies} from './townscape.ts'
 import {buildDistrictField,planDistrictStops,validDistrictField} from './districts.ts'
 import {center,SpatialIndex,RoadIndex,renderableTree,type World,type Overview,type Building,type Tree,type Point,type Road,type Poly,type MapMark,type ParkVisit} from './world.ts'
 
@@ -133,11 +134,12 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
   for(const p of plan.nodes){const {tile,desc}=slot(p.x,p.z);tile.parkNodes!.push(p);expand(desc,[p.x,p.z],p.radius+1)}
  }
  const {trees:_,buildings:__,...rest}=w
- const districtField=buildDistrictField(w),districtStops=planDistrictStops(w,districtField,index,roads,(x,z,r)=>{
+ const districtField=buildDistrictField(w),nearTree=(x:number,z:number,r:number)=>{
   for(let i=ix(x-r);i<=ix(x+r);i++)for(let j=iz(z-r);j<=iz(z+r);j++)if(payloads.get('t'+i+'-'+j)!.trees.some(t=>Math.hypot(t[0]-x,t[1]-z)<r+t[2]*.03))return true
   return false
- })
- const overview:Overview={...rest,parkVisits,parkPaths,districtField,districtStops,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
+ }
+ const districtStops=planDistrictStops(w,districtField,index,roads,nearTree),townscapeStudies=planTownscapeStudies({...w,districtField},index,roads,nearTree)
+ const overview:Overview={...rest,parkVisits,parkPaths,districtField,districtStops,townscapeStudies,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
  const manifest:TileManifest={version:2,size,overview,tiles:[...descriptors.values()],stats:{candidates:w.trees.length,trees,buildings:w.buildings.length}}
  return {manifest,payloads}
 }

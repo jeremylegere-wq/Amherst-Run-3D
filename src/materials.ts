@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { seeded } from './world.ts'
-type Kind='grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'
+type Kind='grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
 const SIZE=256
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
@@ -27,6 +27,8 @@ function textureSet(kind:Kind){
   else if(kind==='stucco'){shade=219+fine*26+coarse*18+large*9;height=135+fine*32+coarse*12;rough=246}
   else if(kind==='metalSiding'){const rib=x%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
   else if(kind==='siding'){const joint=y%16;shade=220+fine*13+coarse*16-(joint===0?70:joint===1?30:0);height=joint===0?60:115+joint*5+fine*8;rough=216}
+  else if(kind==='roofMetal'){const rib=x%64,fold=Math.min(rib,64-rib);shade=214+fine*14+large*20-(fold<3?43:0)+(fold===3?18:0);height=fold<2?72:fold===3?192:138+fine*8;rough=185+large*17;tint=[.99,1,1.025]}
+  else if(kind==='roofMembrane'){const seam=Math.min(x%128,y%64)<2;shade=202+fine*38+coarse*32+large*24-(seam?23:0);height=seam?105:136+fine*28;rough=247;tint=[1.02,1,.97]}
   else if(kind==='roof'){const row=Math.floor(y/16),rx=(x+(row%2)*16)%32,ry=y%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
   const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
  }
@@ -41,6 +43,14 @@ function waterNormals(){
   data.set([Math.round((normal.x*.5+.5)*255),Math.round((normal.y*.5+.5)*255),Math.round((normal.z*.5+.5)*255),255],i)
  }
  const map=new T.DataTexture(data,n,n,T.RGBAFormat);map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;return map
+}
+/** Abstract facade glazing: a subtle gradient and silhouettes, not an actual interior. */
+function shopGlassTexture(){
+ const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d')!,gradient=g.createLinearGradient(0,0,0,128)
+ gradient.addColorStop(0,'#799091');gradient.addColorStop(.28,'#60777a');gradient.addColorStop(.58,'#45575a');gradient.addColorStop(1,'#263e40');g.fillStyle=gradient;g.fillRect(0,0,128,128)
+ g.fillStyle='#344849';for(const [x,y,w,h] of [[7,79,24,43],[35,88,19,34],[60,74,26,49],[90,95,22,27]])g.fillRect(x,y,w,h)
+ g.fillStyle='#aabcb329';g.fillRect(0,15,128,6);g.fillRect(0,43,128,3);g.beginPath();g.moveTo(4,0);g.lineTo(27,0);g.lineTo(90,128);g.lineTo(76,128);g.closePath();g.fill()
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex
 }
 export function makeMaterials(){
  const maps=new Map<Kind,T.Texture[]>()
@@ -70,5 +80,6 @@ export function makeMaterials(){
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
  const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.55,.55)
- return {foliage,lamp,litGlass,grass:varied(material('grass',0x84945e,true,.028),.58,.123),asphalt:varied(material('asphalt',0x666567,false,.025),.43,.19),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),stucco:material('stucco',0xffffff,true,.018),metalSiding:material('metalSiding',0xffffff,true,.045),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ const displayGlass=plain(0xffffff,.28,.23);displayGlass.map=shopGlassTexture()
+ return {foliage,lamp,litGlass,displayGlass,grass:varied(material('grass',0x84945e,true,.028),.58,.123),asphalt:varied(material('asphalt',0x666567,false,.025),.43,.19),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),stucco:material('stucco',0xffffff,true,.018),metalSiding:material('metalSiding',0xffffff,true,.045),roof:material('roof',0xffffff,true,.035),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }

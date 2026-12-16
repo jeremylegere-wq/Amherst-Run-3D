@@ -1,4 +1,5 @@
-import {blendDistrictTint} from './districts.ts'
+import {blendDistrictTint,districtAt} from './districts.ts'
+import {townscapePlan,roofAxes,roofTextureUV,interpretedRoof,roofStamps,eaveTrim,townscapeOpenings,canopyPlan,facadeBlocks} from './townscape.ts'
 import {buildFrontages} from './frontages.ts'
 import * as T from 'three'
 import {type World,type Overview,type Building,type Tree,type Point,ground,center,SpatialIndex,seeded,featureSeed,renderableTree,distSegment,inPolygon,streetEdge,RoadIndex} from './world.ts'
@@ -44,7 +45,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
  if(!local?.cellBounds)plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.name="terrain";terrain.receiveShadow=true;layer.add(terrain)
  }
- const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),stucco:new Batch(),metalSiding:new Batch(),roof:new Batch(),glass:new Batch(),litGlass:new Batch(),door:new Batch()}
+ const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),stucco:new Batch(),metalSiding:new Batch(),roof:new Batch(),roofMetal:new Batch(),roofMembrane:new Batch(),displayGlass:new Batch(),glass:new Batch(),litGlass:new Batch(),door:new Batch()}
  function surface(batch:Batch,p:Point[],offset:number,scale=4){
   function triangle(a:Point,b:Point,c:Point,depth=0){if(local?.cellBounds&&depth<7){const lengths=[Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-c[0],b[1]-c[1]),Math.hypot(c[0]-a[0],c[1]-a[1])],i=lengths.indexOf(Math.max(...lengths));if(lengths[i]>18){const u=[a,b,c][i],v=[a,b,c][(i+1)%3],w=[a,b,c][(i+2)%3],m:Point=[(u[0]+v[0])/2,(u[1]+v[1])/2];triangle(u,m,w,depth+1);triangle(m,v,w,depth+1);return}}
    const v=[a,b,c].map(p=>[p[0],g(...p)+offset,p[1]] as V);batch.tri(v[0],v[1],v[2],v.map(p=>flatUV(p,scale)),white)}
@@ -81,16 +82,20 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
+ const canopyMesh=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
- for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),floor=massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
- const arch=regional?architectureFor(b):undefined
+ for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),plan=regional&&!profile?townscapePlan(b,w.districtField?districtAt(w.districtField,...mid):'mixed'):undefined,floor=plan?.wallHeight??massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
+ const arch=plan?.architecture??(regional?architectureFor(b):undefined)
  const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':!profile&&arch?arch.finish:b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
  if(arch&&!profile&&!Array.isArray(b.color))col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
  if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(arch.roofColor);if(profile)roofColor.setHex(profile.roofColor)
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
  const front=profile?streetEdge(b,w):roadIndex?facingEdge(b,roadIndex):-1;
+ const roofBatch=plan?.style==='metal'?batches.roofMetal:plan?.style==='membrane'?batches.roofMembrane:batches.roof,axes=plan?roofAxes(b):undefined
+ const uvRoof=(p:V):Point=>axes?roofTextureUV(axes,p[0],p[2]):flatUV(p,2)
+ if(plan){for(const q of [...roofStamps(b,plan,lod),...(lod==='far'?[]:eaveTrim(b,plan))])roofDetails.push({p:[q.x,top+q.y,q.z],s:[q.w,q.h,q.d],ry:q.angle,color:new T.Color(q.color)})}
  const storeys=arch?.storeys??Math.min(5,Math.max(1,b.storeys||Math.round(floor/3.15)))
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
  const edgeBottom=Math.min(g(...a),g(...c),base)-.5;const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],top,c[1]],[a[0],top,a[1]]];wall.quad(v[0],v[1],v[2],v[3],[[0,0],[len/2,0],[len/2,(top-edgeBottom)/2],[0,(top-edgeBottom)/2]],col)
@@ -108,7 +113,22 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if(arch.kind==='house'){detail(.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim);detail(len-.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim)}
    if(arch.kind==='industrial')for(let u=3;u<len-2;u+=6)detail(u,floor/2,.035,[.12,floor,.13],new T.Color(0x8b9598))
   }
-  const openings=facadeOpenings(arch,len,floor,frontWall,j)
+  const originalOpenings=facadeOpenings(arch,len,floor,frontWall,j),openings=plan?townscapeOpenings(arch,len,floor,frontWall,originalOpenings):originalOpenings
+  if(plan)for(const q of facadeBlocks(arch,len,floor,frontWall,openings,lod))townDetails.push({p:at(q.u,q.y,q.d),s:[q.w,q.h,q.depth],ry,color:new T.Color(q.color)})
+  const canopyPositions=new Set<number>()
+  if(plan&&frontWall&&roadIndex){
+   for(const q of canopyPlan(arch,len,floor,openings,featureSeed(...mid,1412))){
+    const samples=[q.u-q.w/2,q.u,q.u+q.w/2].map(u=>at(u,0,q.depth+.08))
+    if(samples.some(p=>index.blocked(p[0],p[2],.22)||roadIndex.clearance(p[0],p[2],16)<.65))continue
+    canopyPositions.add(q.u)
+    const n=lod==='near'?q.stripes:1
+    for(let k=0;k<n;k++){
+     const u=q.u-q.w/2+k*q.w/n,v=u+q.w/n,col=new T.Color(k%2?q.accent:q.color),a=at(u,q.y+.16,.20),b=at(v,q.y+.16,.20),c=at(v,q.y-q.drop,q.depth),d=at(u,q.y-q.drop,q.depth)
+     canopyMesh.quad(a,b,c,d,[[0,0],[1,0],[1,1],[0,1]],col)
+     canopyMesh.quad(d,c,at(v,q.y-q.drop-.16,q.depth),at(u,q.y-q.drop-.16,q.depth),[[0,0],[1,0],[1,1],[0,1]],col)
+    }
+   }
+  }
   if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall,openings))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
   for(const o of openings){
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
@@ -116,14 +136,14 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry}
    if(lod==='mid'){
     // One quad (two triangles) instead of a six-sided box at this distance. Preserve opening layout and night lights.
-    const dest=door?batches.door:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?batches.litGlass:batches.glass
+    const dest=door?batches.door:display?batches.displayGlass:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?batches.litGlass:batches.glass
     const coords=[at(u-o.w/2,y-o.h/2,.16),at(u+o.w/2,y-o.h/2,.16),at(u+o.w/2,y+o.h/2,.16),at(u-o.w/2,y+o.h/2,.16)] as V[]
     dest.quad(coords[0],coords[1],coords[2],coords[3],[[0,0],[1,0],[1,1],[0,1]],white);continue
    }
    if(door){
     const doorColor=new T.Color(o.kind==='garage'?0x969d99:arch.kind==='house'?(featureSeed(...mid,649)%3===0?0x4b635a:0x745448):0x505c5c)
     details.push({...item,color:doorColor})
-    if(lod==='near'&&o.kind==='garage')for(let h=-o.h/2+.25;h<o.h/2;h+=.4)detail(u,y+h,.21,[o.w,.024,.025],new T.Color(0x66716f))
+    if(lod==='near'&&o.kind==='garage'&&arch.kind!=='industrial')for(let h=-o.h/2+.25;h<o.h/2;h+=.4)detail(u,y+h,.21,[o.w,.024,.025],new T.Color(0x66716f))
     // Visual interpretation only: short loading/service surfaces for source-tagged buildings.
     if(lod==='near'&&frontWall&&roadIndex&&local?.cellBounds&&arch.basis==='source-tag'&&['industrial','commercial'].includes(arch.kind)){
      const q=at(u,0,.55),start:Point=[q[0],q[2]],width=arch.kind==='industrial'?Math.min(o.w+.6,5):Math.min(2.2,len*.6),bounds=local.cellBounds
@@ -155,12 +175,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      }
     }
    }else{
-    (featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?litWindows:windows).push(item)
+    (display&&plan?displayWindows:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?litWindows:windows).push(item)
     if(lod==='near'){
      detail(u,y-o.h/2-.035,.18,[o.w+.26,.105,.23],trim)
      detail(u,y,.205,[.045,o.h,.032],trim);detail(u,y+.02,.205,[o.w,.05,.032],trim)
      if(arch.shutters&&frontWall&&!display&&len>o.w+2.0){const shutter=new T.Color(featureSeed(...mid,12)%2?0x455b52:0x687481);for(const side of [-1,1])detail(u+side*(o.w/2+.2),y,.08,[.3,o.h,.09],shutter)}
-     if(display)detail(u,y+o.h/2+.17,.38,[o.w+.24,.14,.70],new T.Color(0x5f746b))
+     if(display&&!canopyPositions.has(u))detail(u,y+o.h/2+.17,.38,[o.w+.24,.14,.70],new T.Color(0x5f746b))
      if(frontWall&&arch.kind==='house'&&!display&&featureSeed(item.p[0],item.p[2],563)%3===0){
       const curtain=new T.Color(featureSeed(item.p[0],item.p[2],114)%2?0xb6a28b:0xd2c5af)
       // Recess-look fabric at upper corners, not an interior simulation.
@@ -183,7 +203,9 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }}
  }
  // Preserve footprint triangulation, support measured quadrilateral gable and hip roof shapes.
- if(massing.roof){
+ if(plan?.basis==='inferred'){
+  for(const v of interpretedRoof(b,plan,top,lod))roofBatch.tri(v[0],v[1],v[2],v.map(uvRoof),roofColor)
+ }else if(massing.roof){
   for(const v of footprintRoof(p,top,massing.roof,lod==='near'?12:lod==='mid'?7:4))batches.roof.tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),roofColor)
  }else if(p.length===4&&b.roofHeight>.3&&b.roof!=='flat'){
  const corners=p.map(a=>[a[0],top,a[1]] as V);let c=corners
@@ -191,19 +213,23 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if((l0<l1)!==b.ridgeAcross)c=[corners[1],corners[2],corners[3],corners[0]]
  const midpoint=(a:V,b:V):V=>[(a[0]+b[0])/2,top+bRoof,(a[2]+b[2])/2];const bRoof=b.roofHeight
  let q=midpoint(c[0],c[3]),s=midpoint(c[1],c[2]);if(b.roof==='hip'){const oldQ=q; q=[T.MathUtils.lerp(q[0],s[0],.23),q[1],T.MathUtils.lerp(q[2],s[2],.23)];s=[T.MathUtils.lerp(s[0],oldQ[0],.23),s[1],T.MathUtils.lerp(s[2],oldQ[2],.23)]}
- const roof=batches.roof
- const eaves=arch?.kind==='house'?c.map(v=>{const dx=v[0]-mid[0],dz=v[2]-mid[1],d=Math.hypot(dx,dz)||1;return [v[0]+dx/d*.23,v[1]-.09,v[2]+dz/d*.23] as V}):c
- for(const v of [[eaves[0],eaves[1],s,q],[eaves[2],eaves[3],q,s]] as V[][])roof.quad(v[0],v[1],v[2],v[3],v.map(v=>flatUV(v,2)),roofColor)
- for(const v of (b.roof==='hip'?[[eaves[3],eaves[0],q],[eaves[1],eaves[2],s]]:[[c[3],c[0],q],[c[1],c[2],s]]) as V[][])(b.roof==='hip'?roof:wall).tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),b.roof==='hip'?roofColor:col)
+ const roof=roofBatch
+ const eaves=!plan&&arch?.kind==='house'?c.map(v=>{const dx=v[0]-mid[0],dz=v[2]-mid[1],d=Math.hypot(dx,dz)||1;return [v[0]+dx/d*.23,v[1]-.09,v[2]+dz/d*.23] as V}):c
+ for(const v of [[eaves[0],eaves[1],s,q],[eaves[2],eaves[3],q,s]] as V[][])roof.quad(v[0],v[1],v[2],v[3],v.map(uvRoof),roofColor)
+ for(const v of (b.roof==='hip'?[[eaves[3],eaves[0],q],[eaves[1],eaves[2],s]]:[[c[3],c[0],q],[c[1],c[2],s]]) as V[][])(b.roof==='hip'?roof:wall).tri(v[0],v[1],v[2],b.roof==='hip'?v.map(uvRoof):[[0,0],[Math.hypot(v[1][0]-v[0][0],v[1][2]-v[0][2])/2,0],[Math.hypot(v[1][0]-v[0][0],v[1][2]-v[0][2])/4,(v[2][1]-top)/2]],b.roof==='hip'?roofColor:col)
  if(arch?.chimney&&lod!=='far'){const v=q.map((a,i)=>T.MathUtils.lerp(a,s[i],.35)) as V;details.push({p:[v[0],v[1]+.36,v[2]],s:[.55,1.15,.62],color:new T.Color(0x906b58)},{p:[v[0],v[1]+.97,v[2]],s:[.67,.14,.74],color:new T.Color(0x554b42)})}
- }else for(const tri of triangulate(p)){const v=tri.map(i=>[p[i][0],top,p[i][1]] as V);batches.roof.tri(v[0],v[1],v[2],v.map(v=>flatUV(v,2)),roofColor)}
+ }else for(const tri of triangulate(p)){const v=tri.map(i=>[p[i][0],top,p[i][1]] as V);roofBatch.tri(v[0],v[1],v[2],v.map(uvRoof),roofColor)}
  if(profile&&front>=0)heritage.roof(b,base,top,front,lod==='near')
  else if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
  }
- for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]??materials.siding);mesh.name=kind==='glass'||kind==='litGlass'||kind==='door'?'mid-facade-'+kind:'surface-'+kind;mesh.castShadow=lod==='near'&&['sandstone','brick','siding','stucco','metalSiding','roof'].includes(kind);layer.add(mesh)}
+ for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]??(kind.startsWith('roof')?materials.roof:kind==='displayGlass'?materials.glass:materials.siding));mesh.name=kind==='glass'||kind==='displayGlass'||kind==='litGlass'||kind==='door'?'mid-facade-'+kind:'surface-'+kind;mesh.castShadow=lod==='near'&&['sandstone','brick','siding','stucco','metalSiding','roof','roofMetal','roofMembrane'].includes(kind);layer.add(mesh)}
  const box=new T.BoxGeometry(1,1,1),column=new T.CylinderGeometry(1,1,1,7)
  const add=(geom:T.BufferGeometry,mat:T.Material,items:Inst[],shadow=lod==='near')=>{if(items.length)layer.add(instances(geom,mat,items,shadow))}
  const plain=new T.MeshStandardMaterial({roughness:.9})
+ if(roofDetails.length){const m=instances(box,plain,roofDetails,lod==='near');m.name='townscape-roof-relief';layer.add(m)}
+ if(townDetails.length){const m=instances(box,plain,townDetails,false);m.name='townscape-facade-relief';layer.add(m)}
+ if(canopyMesh.p.length){const m=canopyMesh.mesh(new T.MeshStandardMaterial({vertexColors:true,roughness:.94,side:T.DoubleSide}));m.name='townscape-canopies';m.castShadow=lod==='near';layer.add(m)}
+ if(displayWindows.length){const m=instances(box,materials.displayGlass??materials.glass,displayWindows,false);m.name='townscape-storefront-glazing';layer.add(m)}
  add(box,materials.frame,frames);add(box,materials.glass,windows,false);add(box,materials.litGlass,litWindows,false);add(box,materials.door,doors)
  add(column,materials.metal,lamps,true);if(lampHeads.length){const heads=instances(box,materials.lamp,lampHeads,true);heads.name='streetlight-heads';layer.add(heads)}
  add(box,plain,towers);if(towerRoofs.length)add(new T.ConeGeometry(1,1,5),plain,towerRoofs);add(box,plain,clockFaces)
