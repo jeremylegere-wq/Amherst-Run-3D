@@ -8,7 +8,8 @@ import {buildBase,buildTile,disposeTile} from './geometry.ts'
 import {heritageNames} from './heritage.ts'
 import {climates,weatherNames,formatHour,advanceHour,blendClimate,sampleAtmosphere,type Weather} from './atmosphere.ts'
 import {createSky,createRain,lampPool,applyAtmosphere,animateEnvironment} from './environment.ts'
-import {AmbientAudio} from './ambient-audio.ts'
+import {DriveCamera,PhotoCamera,terrainAttitude,type CameraFrame} from './camera-rig.ts'
+import {AmbientAudio,type EngineSource} from './ambient-audio.ts'
 import {regionalLandmarks} from './regional-landmarks.ts'
 import {footprintArea} from './architecture.ts'
 import {Presentation,visualStyle,type RenderMetrics} from './presentation.ts'
@@ -42,6 +43,8 @@ async function boot(){
  const staticBlocked=(x:number,z:number,r=.30)=>!inside(x,z)||index.blocked(x,z,r)||obstacles.blocked(x,z,r)||(waterIndex.blocked(x,z,r)&&!roadIndex.blocked(x,z))
  const network=new RoadNetwork(world.roads),activity=new LocalActivity(network),living=new LivingActors(g);scene.add(living.group)
  let playerCar:Driving|null=null
+ const rig=new DriveCamera(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ let photo:PhotoCamera|null=null,walkDistance=0,capturePending=false,captureCount=0
  const blocked=(x:number,z:number)=>staticBlocked(x,z)||activity.blocked(x,z)||!!(playerCar&&actorBlocks(playerCar,'car',x,z))
  const carStaticClear=(p:Pose)=>vehicleFootprint(p).every(([x,z])=>!staticBlocked(x,z,.57))
  const carClear=(p:Pose)=>carStaticClear(p)&&vehicleFootprint(p).every(([x,z])=>!activity.blocked(x,z,.57))
@@ -80,16 +83,20 @@ async function boot(){
  refreshControls()
  let driveMessageUntil=0
  const driveMessage=(text:string)=>{el('drive-message').textContent=text;el('drive-message').hidden=false;driveMessageUntil=performance.now()+4200}
+ const cameraLabel=()=>{el('camera-cycle').textContent='Camera · '+rig.view[0].toUpperCase()+rig.view.slice(1)}
+ const cycleCamera=()=>{rig.cycle();cameraLabel();forceAtmosphere=true}
+ el('camera-cycle').onclick=()=>{cycleCamera();el('camera-cycle').blur()}
  const updateModeUI=()=>{
+  cameraLabel()
   const driving=mode==='drive'
   driveButton.textContent=driving?'Exit car':'Drive';driveButton.setAttribute('aria-pressed',String(driving))
   el('mode').textContent=mode==='aerial'?'Street view':'Aerial view';el('drive-hud').hidden=!driving
   el('speed-value').textContent='0';crosshair.hidden=mode!=='walk'||!started
-  el('hint').textContent=driving?'W/S accelerate & reverse · A/D steer · Space brake · F exit':mode==='walk'?'WASD · Mouse to look · E discover · J guide · F drive':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
+  el('hint').textContent=driving?'W/S accelerate & reverse · A/D steer · Space brake · C camera · F exit · P photo':mode==='walk'?'WASD · Mouse to look · E discover · J guide · F drive · P photo':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
  }
  const setMode=(v:'walk'|'aerial')=>{
   if(mode==='drive'&&playerCar){playerCar.speed=0;playerCar.steer=0;activityDirty=true}
-  mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix()
+  mode=v;rig.reset();camera.fov=64;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix()
   if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}
   else{pitch=-.02;const clear=findClear([x,z],blocked);if(clear){[x,z]=clear;followY=g(x,z)+1.72}else reset()}
   updateModeUI()
@@ -110,7 +117,7 @@ async function boot(){
   if(!car){driveMessage('Move within 60 m of a clear mapped paved road.');return}
   playerCar={...car,speed:0,steer:0};x=car.x;z=car.z;yaw=car.yaw;pitch=-.23;started=true;intro.hidden=true;mini.hidden=false
   if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false
-  mode='drive';camera.near=.3;camera.updateProjectionMatrix();syncFog();activityDirty=true;updateModeUI()
+  mode='drive';rig.reset();camera.near=.3;camera.updateProjectionMatrix();syncFog();activityDirty=true;updateModeUI()
  }
  driveButton.onclick=()=>{toggleDrive();driveButton.blur()}
 
@@ -139,16 +146,35 @@ async function boot(){
  visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;playerCar=null;activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const start=()=>{started=true;intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk')void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
- canvas.addEventListener('click',()=>{if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
+ canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
  el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Heritage-specific buildings',world.buildings.filter(b=>heritageNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
- document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleDrive();return}if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')}if(e.code==='KeyR'&&!e.repeat){reset();setMode('walk')}})
+ const photoTools=el('photo-tools'),photoFov=el<HTMLInputElement>('photo-fov'),photoStatus=el('photo-status')
+ const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
+ const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}
+ const closePhoto=()=>{if(!photo)return;photo=null;keys.clear();document.body.classList.remove('photo-mode','photo-hidden');photoTools.hidden=true;rig.reset();forceAtmosphere=true;el('photo-open').focus()}
+ const openPhoto=()=>{if(photo){closePhoto();return}if(!ready||!panel.hidden||credits.open||guide.dialog.open)return
+  const f:CameraFrame={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov}
+  photo=new PhotoCamera(f);started=true;intro.hidden=true;mini.hidden=false;document.exitPointerLock?.();keys.clear();document.body.classList.add('photo-mode');photoTools.hidden=false;photoStatus.textContent='Simulation paused. Compose your view.';syncLens();forceAtmosphere=true;el('photo-close').focus()
+ }
+ const requestCapture=()=>{if(photo&&!capturePending){capturePending=true;photoStatus.textContent='Saving PNG…'}}
+ el('photo-open').onclick=openPhoto;el('photo-close').onclick=closePhoto;el('photo-hide').onclick=hidePhotoTools
+ el('photo-save').onclick=requestCapture;el('photo-reset').onclick=()=>{if(photo){photo=new PhotoCamera(photo.anchor);syncLens();keys.clear();forceAtmosphere=true}}
+ photoFov.oninput=()=>{photo?.lens(Number(photoFov.value));syncLens()}
+ document.addEventListener('keydown',e=>{if(photo){
+  if(e.code==='Escape'||(!e.repeat&&e.code==='KeyP')){e.preventDefault();closePhoto();return}
+  if(!e.repeat&&e.code==='KeyH'){e.preventDefault();hidePhotoTools();return}
+  if(!e.repeat&&e.code==='KeyC'){e.preventDefault();requestCapture();return}
+  if(e.target instanceof HTMLInputElement&&e.code.startsWith('Arrow'))return
+  if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)){keys.add(e.code);e.preventDefault()}
+  return
+ }if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyP'){e.preventDefault();openPhoto();return}if(!e.repeat&&e.code==='KeyC'&&mode==='drive'){e.preventDefault();cycleCamera();return}if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleDrive();return}if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')}if(e.code==='KeyR'&&!e.repeat){reset();setMode('walk')}})
  document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear()})
- function look(dx:number,dy:number){yaw-=dx*.0022;pitch=T.MathUtils.clamp(pitch-dy*.0022,-1.42,1.35)}
+ function look(dx:number,dy:number){if(photo){photo.look(dx,dy);return}yaw-=dx*.0022;pitch=T.MathUtils.clamp(pitch-dy*.0022,-1.42,1.35)}
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&mode==='walk')look(e.movementX,e.movementY)})
  let drag:Point|null=null;canvas.addEventListener('pointerdown',e=>{if(mode==='aerial'||e.pointerType==='touch'||document.pointerLockElement!==canvas){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}})
- canvas.addEventListener('pointermove',e=>{if(drag&&mode!=='drive'){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}})
- canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{if(mode==='aerial'){const old=flyY;flyY=T.MathUtils.clamp(flyY+e.deltaY*.32,45,1250);pitch=T.MathUtils.clamp(pitch-(flyY-old)*.00075,-1.42,1.35);syncFog();e.preventDefault()}},{passive:false})
+ canvas.addEventListener('pointermove',e=>{if(drag&&(photo||mode!=='drive')){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}})
+ canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{if(photo){photo.lens(photo.frame.fov+e.deltaY*.06);syncLens();e.preventDefault();return}if(mode==='aerial'){const old=flyY;flyY=T.MathUtils.clamp(flyY+e.deltaY*.32,45,1250);pitch=T.MathUtils.clamp(pitch-(flyY-old)*.00075,-1.42,1.35);syncFog();e.preventDefault()}},{passive:false})
  document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{const key=b.dataset.key!;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=()=>keys.delete(key)})
  const map=el<HTMLCanvasElement>('map'),ctx=map.getContext('2d')!,base=document.createElement('canvas');base.width=base.height=240
  const bc=base.getContext('2d')!,B=world.bounds
@@ -176,38 +202,39 @@ async function boot(){
  const resize=()=>{dirty=true;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  window.addEventListener('resize',resize);resize();syncFog()
  function frame(now:number){const elapsed=Math.min(.25,Math.max(0,(now-previous)/1000)),dt=Math.min(.05,elapsed);previous=now
- const active=started&&!credits.open&&!guide.dialog.open&&!document.hidden
+ const active=started&&!photo&&!credits.open&&!guide.dialog.open&&!document.hidden
  if(active&&motion)motionTime+=elapsed
  if(active&&cycle){hour=advanceHour(hour,elapsed);atmosphereDirty=true}
- if(blend<1){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
- if(started&&!credits.open&&!guide.dialog.open&&panel.hidden){
+ if(blend<1&&!photo){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
+ if(started&&!photo&&!credits.open&&!guide.dialog.open&&panel.hidden){
   const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
   if(mode==='drive'&&playerCar){
    const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
-   const next=driveStep(playerCar,{throttle:forward,steer,brake:keys.has('Space')},dt,carClear,roadIndex.blocked(x,z))
+   const next=driveStep(playerCar,{throttle:forward,steer,brake:keys.has('Space')},dt,carClear,roadIndex.blocked(x,z),climate.wet,terrainAttitude(playerCar,g).grade)
    if(Math.hypot(next.x-x,next.z-z)>.00001||Math.abs(next.yaw-yaw)>.00001||next.steer!==playerCar.steer)activityDirty=true
    playerCar=next;x=next.x;z=next.z;yaw=next.yaw;pitch=-.23
   }else{
    const speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
    if(keys.has('ArrowLeft'))yaw+=dt*1.35;if(keys.has('ArrowRight'))yaw-=dt*1.35
    const n=Math.hypot(forward,side)||1,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
-   if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}[x,z]=walkStep([x,z],[dx,dz],blocked)}
+   if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}const oldX=x,oldZ=z;[x,z]=walkStep([x,z],[dx,dz],blocked);walkDistance+=Math.hypot(x-oldX,z-oldZ)}
    else{if(boundary(x+dx,z))x+=dx;if(boundary(x,z+dz))z+=dz}
   }
- }else if(mode==='drive'&&playerCar){playerCar.speed=0}
+ }else if(!photo&&mode==='drive'&&playerCar){playerCar.speed=0}
  followY=T.MathUtils.lerp(followY,g(x,z)+1.72,1-Math.exp(-dt*12))
- if(mode==='drive'&&playerCar){
-  // Shorten the chase camera near mapped obstacles; do not move the simulation focus away from the car.
-  let distance=8.3
-  for(let d=3;d<8.3;d+=.6){if(index.blocked(x+Math.sin(yaw)*d,z+Math.cos(yaw)*d,.45)){distance=Math.max(2.7,d-.65);break}}
-  const cx=x+Math.sin(yaw)*distance,cz=z+Math.cos(yaw)*distance
-  pos.set(cx,Math.max(g(cx,cz)+4.15,g(x,z)+4.15),cz)
-  pitch=-Math.atan2(pos.y-(g(x,z)+1.05),distance+6)
+ let viewYaw=yaw,viewPitch=pitch,viewFov=64
+ if(photo){
+  const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
+  photo.move({forward,side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),vertical:Number(keys.has('KeyE'))-Number(keys.has('KeyQ')),turn:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),faster:keys.has('ShiftLeft')||keys.has('ShiftRight')},dt,g,world.bounds)
+  const f=photo.frame;pos.set(f.x,f.y,f.z);viewYaw=f.yaw;viewPitch=f.pitch;viewFov=f.fov
+ }else if(mode==='drive'&&playerCar){
+  const f=rig.update(playerCar,g,(a,b)=>index.blocked(a,b,.45),dt,reduced);pos.set(f.x,f.y,f.z);viewYaw=f.yaw;viewPitch=f.pitch;viewFov=f.fov
  }else pos.set(x,mode==='walk'?followY:g(x,z)+flyY,z)
- camera.position.copy(pos);camera.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(camera.position)
+ if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();dirty=true}
+ camera.position.copy(pos);camera.rotation.set(viewPitch,viewYaw,0,'YXZ');sky.position.copy(camera.position)
  if(streamer.update(x,z,mode==='aerial'?flyY:0,mode==='aerial'?'aerial':'walk',now)){dirty=true;sun.shadow.needsUpdate=true;streetlights.refresh()}
  const activityVisible=activityEnabled&&(mode!=='aerial'||flyY<160)
- activityDirty=activity.update(dt,{x,z,yaw},activityVisible,active&&panel.hidden,actorClear,mode==='drive'?1.5:.35)||activityDirty
+ if(!photo)activityDirty=activity.update(dt,{x,z,yaw},activityVisible,active&&panel.hidden,actorClear,mode==='drive'?1.5:.35)||activityDirty
 
  const stats=streamer.stats()
  if(!ready&&(stats.nearReady===stats.nearWanted&&stats.nearReady>0||now-bootTime>12000)){ready=true;loading.hidden=true;intro.hidden=false;mini.hidden=false}
@@ -218,15 +245,18 @@ async function boot(){
  const sunShadows=sample.intensity>.18
  if(sun.castShadow!==sunShadows){sun.castShadow=sunShadows;dirty=true}
  if(Math.hypot(x-lastShadowX,z-lastShadowZ)>12||!Number.isFinite(lastShadowX)||lastLightDirection.distanceToSquared(sample.lightDirection)>.0004){sun.target.position.set(x,g(x,z),z);sun.position.copy(sun.target.position).addScaledVector(sample.lightDirection,188);sun.target.updateMatrixWorld();lastLightDirection.copy(sample.lightDirection);lastShadowX=x;lastShadowZ=z;sun.shadow.needsUpdate=sunShadows;dirty=true}
- if(dirty||(activityDirty&&now-lastVisualRender>=66)||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-yaw)>.00001||Math.abs(renderedPitch-pitch)>.00001){living.update(activity.agents,playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<ACTIVITY_RANGE+35&&(mode!=='aerial'||flyY<160)?playerCar:null,sample.night,activityVisible);activityDirty=false;metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=yaw;renderedPitch=pitch;dirty=false;frameCount++;lastVisualRender=now}
- if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();audio.update(climate.wind,climate.rain,sample.night,mode==='aerial');if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
+ if(capturePending||dirty||(activityDirty&&now-lastVisualRender>=66)||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-viewYaw)>.00001||Math.abs(renderedPitch-viewPitch)>.00001){living.update(activity.agents,playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<ACTIVITY_RANGE+35&&(mode!=='aerial'||flyY<160)?playerCar:null,sample.night,activityVisible);activityDirty=false;metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=viewYaw;renderedPitch=viewPitch;dirty=false;frameCount++;lastVisualRender=now
+  if(capturePending){capturePending=false;canvas.toBlob(blob=>{if(!blob){photoStatus.textContent='Unable to save image.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='amherst-run-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);captureCount++;photoStatus.textContent='PNG exported without interface.'},'image/png')}
+ }
+ if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();const engines:EngineSource[]=activity.agents.filter(a=>a.kind==='car').map(a=>({id:a.id,x:a.pose.x,z:a.pose.z,speed:a.speed}));if(mode==='drive'&&playerCar)engines.push({id:-1,x:playerCar.x,z:playerCar.z,speed:playerCar.speed,load:Number(keys.has('KeyW')||keys.has('ArrowUp')),player:true})
+ audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
  if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
  el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
  const stream=el('stream');stream.textContent=stats.errors?`Retrying ${stats.errors} sector(s) · ${stats.loaded}/${stats.wanted}`:`${stats.loaded}/${stats.wanted} sectors · ${stats.near} detailed`;stream.title=`Near ${stats.near} · Mid ${stats.mid} · Far ${stats.far} · ${stats.pending} pending`
  el('activity-status').textContent=activityEnabled?activity.countCars+' cars · '+activity.countPeople+' people':'World activity off';if(mode==='drive'&&playerCar)el('speed-value').textContent=String(Math.round(Math.abs(playerCar.speed)*3.6));if(driveMessageUntil&&now>driveMessageUntil){el('drive-message').hidden=true;driveMessageUntil=0}
  canvas.dataset.mode=mode;canvas.dataset.speed=String(playerCar&&mode==='drive'?playerCar.speed.toFixed(3):'0');canvas.dataset.actorDistance=activity.distanceTravelled.toFixed(2);canvas.dataset.cars=String(activity.countCars);canvas.dataset.people=String(activity.countPeople);canvas.dataset.activity=String(activityEnabled);canvas.dataset.obstacles=String(obstacles.count);canvas.dataset.discoveries=String(guide.count);canvas.dataset.nearPlace=guide.near?.id??'';canvas.dataset.waypoint=guide.waypoint?.id??'';canvas.dataset.sectors=String(stats.loaded);canvas.dataset.wanted=String(stats.wanted);canvas.dataset.near=String(stats.near);canvas.dataset.mid=String(stats.mid);canvas.dataset.far=String(stats.far);canvas.dataset.pending=String(stats.pending);canvas.dataset.errors=String(stats.errors);canvas.dataset.evictions=String(stats.evictions);canvas.dataset.triangles=String(metrics?.triangles??0);canvas.dataset.calls=String(metrics?.calls??0)
- canvas.dataset.hour=hour.toFixed(3);canvas.dataset.weather=weather;canvas.dataset.weatherBlend=blend.toFixed(2);canvas.dataset.sunElevation=sample.direction.y.toFixed(3);canvas.dataset.night=sample.night.toFixed(3);canvas.dataset.rain=String(rain.visible);canvas.dataset.wetness=climate.wet.toFixed(2);canvas.dataset.motionTime=motionTime.toFixed(3);canvas.dataset.lamps=String(activeLamps);canvas.dataset.sound=String(audio.playing)}
+ canvas.dataset.hour=hour.toFixed(3);canvas.dataset.weather=weather;canvas.dataset.weatherBlend=blend.toFixed(2);canvas.dataset.sunElevation=sample.direction.y.toFixed(3);canvas.dataset.night=sample.night.toFixed(3);canvas.dataset.rain=String(rain.visible);canvas.dataset.wetness=climate.wet.toFixed(2);canvas.dataset.motionTime=motionTime.toFixed(3);canvas.dataset.lamps=String(activeLamps);canvas.dataset.sound=String(audio.playing);canvas.dataset.audioVoices=String(audio.playing?audio.voiceCount:0);canvas.dataset.cameraView=mode==='drive'?rig.view:mode;canvas.dataset.photo=String(!!photo);canvas.dataset.photoPosition=photo?[pos.x,pos.y,pos.z].map(v=>v.toFixed(2)).join(','):'';canvas.dataset.fov=String(camera.fov);canvas.dataset.captures=String(captureCount);canvas.dataset.walkDistance=walkDistance.toFixed(2)}
  requestAnimationFrame(frame)}
  requestAnimationFrame(frame)
 }

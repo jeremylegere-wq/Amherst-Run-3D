@@ -41,3 +41,27 @@
 .drive-message{position:fixed;top:91px;left:50%;transform:translateX(-50%);background:#16261fee;border:1px solid #dec7a34f;padding:10px 15px;border-radius:6px;color:#f2dbad;font-size:13px;max-width:80vw;text-align:center;z-index:4}
 .touch-brake{font-size:13px!important;padding:8px 14px!important;display:none}body:has(#drive-hud:not([hidden])) .touch-brake{display:inline-block}
 @media(max-width:820px){.drive-message{top:130px}.drive-hud{left:12px;bottom:102px;padding:8px 12px}.drive-hud strong{font-size:29px}}@media(pointer:coarse){.drive-hud{left:auto;right:12px;bottom:265px}}
+
+/* Photo tools overlay: the PNG export reads only the rendered world canvas. */
+.mini-actions{display:flex;gap:6px;margin-top:7px}
+.mini-actions button{flex:1;min-width:0;font-size:11px;white-space:nowrap;padding:7px}
+.mini-actions #guide-open{margin:0;width:auto}
+.mini-actions button span,.photo-actions button span,.photo-heading button span{opacity:.55;font-size:10px;margin-left:4px}
+.drive-hud #camera-cycle{display:block;width:100%;margin-top:7px;font-size:11px;padding:6px 10px;white-space:nowrap}
+.photo-mode .top,.photo-mode .mini,.photo-mode .bottom,.photo-mode .walk-interaction,.photo-mode .drive-hud,.photo-mode .intro,.photo-mode .touch,.photo-mode .crosshair,.photo-mode .drive-message,.photo-mode .environment-panel{display:none!important}
+.photo-hidden #photo-tools{display:none!important}
+.photo-tools{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 28px));padding:14px 16px;background:#172421ed;border:1px solid #f0d5a14a;border-radius:9px;box-shadow:0 9px 28px #0006;color:#f4efe3;z-index:25;box-sizing:border-box}
+.photo-heading,.photo-lens,.photo-actions{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.photo-heading h2{font-size:18px;letter-spacing:.02em;margin:0;font-weight:650}
+.photo-heading button,.photo-actions button{font-size:12px;padding:7px 12px}
+.photo-lens{margin:12px 0;color:#d1d9ce;font-size:12px}
+.photo-lens input{flex:1;min-width:50px;accent-color:#e5bf79}
+.photo-lens output{min-width:29px;text-align:right;font-variant-numeric:tabular-nums}
+.photo-actions #photo-save{background:#ebc984;color:#203129;font-weight:650}
+.photo-help,#photo-status{font-size:11px;line-height:1.45;margin:9px 0 0;color:#c7d1c8}
+#photo-status{color:#ebc984;min-height:16px}
+.photo-touch{display:none}
+@media(pointer:coarse){.photo-touch{display:flex;gap:4px;margin-top:9px}.photo-touch button{flex:1;padding:8px 4px;font-size:11px;touch-action:none}.photo-help{display:none}}
+.drive-hud{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:8px;row-gap:0}
+.drive-hud #camera-cycle{grid-column:1/-1}
+@media(max-width:700px){.mini-actions{flex-wrap:wrap;gap:4px}.mini-actions button{padding:6px;font-size:10px}}

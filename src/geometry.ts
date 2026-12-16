@@ -8,6 +8,7 @@ import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
 import {buildCrossings,crossingsFor,railClear} from './railway.ts'
 import type {Obstacle} from './collision.ts'
+import {buildShoreline} from './shoreline.ts'
 import {buildPlaceLabels} from './place-labels.ts'
 type V=[number,number,number]
 class Batch {
@@ -249,7 +250,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(gardens.length)add(crown,new T.MeshStandardMaterial({roughness:.95}),gardens,false)
  if(needles.length)add(new T.ConeGeometry(1,2,lod==='far'?6:9),lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles)
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
-  layer.add(buildStreetscape(w,local,lod,index,roadIndex),buildCrossings(w,local,lod))
+  layer.add(buildStreetscape(w,local,lod,index,roadIndex),buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex))
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
  }
  layer.userData.obstacles=obstacles

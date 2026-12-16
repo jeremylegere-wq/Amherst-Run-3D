@@ -5,7 +5,8 @@ export type Track={id:number;road:Road;length:number;ends:number[]}
 type Segment={track:Track;i:number;a:Point;b:Point;s:number;length:number}
 export type Projection={track:Track;s:number;distance:number}
 export type AgentKind='car'|'person'
-export type Actor={id:number;kind:AgentKind;track:Track;s:number;dir:1|-1;speed:number;desired:number;pose:Pose;color:number;phase:number;wait:number}
+export type TurnPlan={track:Track;dir:1|-1;s:number;samples:Pose[];distances:number[];length:number}
+export type Actor={id:number;kind:AgentKind;track:Track;s:number;dir:1|-1;speed:number;desired:number;pose:Pose;color:number;phase:number;wait:number;turn?:TurnPlan;turnDistance?:number;junctionRetry?:number}
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const d2=(a:Pose,b:Pose)=>Math.hypot(a.x-b.x,a.z-b.z)
 const normAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -51,6 +52,25 @@ export class RoadNetwork {
   }
   return [...best.values()].sort((a,b)=>a.distance-b.distance||a.track.id-b.track.id)
  }
+ /** Connect mapped road endpoints to eligible nearby centre lines. No inferred bridge crossings. */
+ junction(track:Track,s:number,dir:1|-1,clear:Clearance,seed=0):TurnPlan|null{
+  if(track.road.bridge)return null
+  const remaining=dir===1?track.length-s:s;if(remaining>7||remaining<.1)return null
+  const endpoint=dir===1?track.road.points.at(-1)!:track.road.points[0],start=sampleTrack(track,s,dir,'car')
+  const candidates:{plan:TurnPlan;score:number}[]=[]
+  for(const q of this.nearby(endpoint[0],endpoint[1],1.65)){
+   if(q.track===track||q.track.road.bridge)continue
+   for(const nextDir of [1,-1] as const){
+    const available=nextDir===1?q.track.length-q.s:q.s;if(available<8)continue
+    const nextS=q.s+nextDir*5,target=sampleTrack(q.track,nextS,nextDir,'car')
+    const turn=Math.abs(normAngle(target.yaw-start.yaw));if(turn>1.94||remaining<2&&turn>.35)continue
+    const plan=connector(start,target,q.track,nextDir,nextS,clear);if(!plan)continue
+    const different=q.track.road.name!==track.road.name
+    candidates.push({plan,score:turn*2+q.distance+(different?(seed%3===0?-3:1):0)+plan.length*.035})
+   }
+  }
+  return candidates.sort((a,b)=>a.score-b.score||a.plan.track.id-b.plan.track.id)[0]?.plan??null
+ }
  continuation(track:Track,dir:1|-1,kind:AgentKind):{track:Track;dir:1|-1;s:number}|null{
   const point=dir===1?track.road.points.at(-1)!:track.road.points[0],old=sampleTrack(track,dir===1?track.length:0,dir,kind)
   let best:number=Infinity,result:null|{track:Track;dir:1|-1;s:number}=null
@@ -77,6 +97,28 @@ export function sampleTrack(t:Track,s:number,dir:1|-1,kind:AgentKind):Pose{
  const a=centerAt(t,s-2),b=centerAt(t,s+2),p=centerAt(t,s),length=Math.hypot(b[0]-a[0],b[1]-a[1])||1,dx=(b[0]-a[0])/length*dir,dz=(b[1]-a[1])/length*dir
  const offset=kind==='car'?Math.min(2.45,t.road.width*.24):t.road.width*.5+.78
  return {x:p[0]-dz*offset,z:p[1]+dx*offset,yaw:Math.atan2(-dx,-dz)}
+}
+ /** Sample a short tangent-aligned curve, checking every step for road/obstacle clearance. */
+function connector(a:Pose,b:Pose,track:Track,dir:1|-1,s:number,clear:Clearance):TurnPlan|null{
+ const gap=d2(a,b);if(gap<.2||gap>17)return null
+ const c=clamp(gap*.38,1.3,4.7),p0=[a.x,a.z],p1=[a.x-Math.sin(a.yaw)*c,a.z-Math.cos(a.yaw)*c],p2=[b.x+Math.sin(b.yaw)*c,b.z+Math.cos(b.yaw)*c],p3=[b.x,b.z]
+ const samples:Pose[]=[],distances:number[]=[];let length=0
+ const count=Math.max(18,Math.ceil(gap/.25))
+ for(let i=0;i<=count;i++){
+  const t=i/count,u=1-t,x=u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],z=u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]
+  const dx=3*u*u*(p1[0]-p0[0])+6*u*t*(p2[0]-p1[0])+3*t*t*(p3[0]-p2[0]),dz=3*u*u*(p1[1]-p0[1])+6*u*t*(p2[1]-p1[1])+3*t*t*(p3[1]-p2[1])
+  const p=i===0?a:i===count?b:{x,z,yaw:Math.atan2(-dx,-dz)}
+  if(!clear(p,'car')||Math.hypot(dx,dz)<.01)return null
+  if(i){const prev=samples[i-1],step=d2(prev,p);if(Math.abs(normAngle(p.yaw-prev.yaw))>step*.55+.025)return null;length+=step}
+  samples.push(p);distances.push(length)
+ }
+ return {track,dir,s,samples,distances,length}
+}
+export function sampleTurn(plan:TurnPlan,distance:number):Pose{
+ const d=clamp(distance,0,plan.length);if(d<=0)return plan.samples[0];if(d>=plan.length)return plan.samples.at(-1)!
+ let i=1;while(plan.distances[i]<d)i++
+ const a=plan.samples[i-1],b=plan.samples[i],t=(d-plan.distances[i-1])/(plan.distances[i]-plan.distances[i-1])
+ return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,yaw:normAngle(a.yaw+normAngle(b.yaw-a.yaw)*t)}
 }
 export const MAX_CARS=14,MAX_PEDESTRIANS=20,ACTIVITY_RANGE=220
 export type Clearance=(p:Pose,kind:AgentKind)=>boolean
@@ -131,10 +173,32 @@ export class LocalActivity {
   while(this.tickRemainder>=.05){this.tickRemainder-=.05
    for(const a of this.agents){
     const remaining=a.dir===1?a.track.length-a.s:a.s
+    if(a.kind==='car'){
+     a.junctionRetry=Math.max(0,(a.junctionRetry??0)-.05)
+     if(!a.turn&&remaining<=7&&a.junctionRetry===0){
+      a.junctionRetry=.7
+      // One active connector in the immediate junction; nearby occupants are checked on every step.
+      if(!this.agents.some(v=>v!==a&&v.turn&&d2(v.pose,a.pose)<15)){
+       const plan=this.network.junction(a.track,a.s,a.dir,clear,a.id)
+       if(plan){a.turn=plan;a.turnDistance=0}
+      }
+     }
+     if(a.turn){
+      const plan=a.turn,d=a.turnDistance??0,probe=sampleTurn(plan,d+Math.max(.8,a.speed*.9))
+      const free=clear(probe,'car')&&!this.occupied(probe,'car',focus,playerRadius,a)
+      a.speed=clamp(a.speed+clamp((free?4:0)-a.speed,-7*.05,2.8*.05),0,4)
+      const next=Math.min(plan.length,d+a.speed*.05),p=sampleTurn(plan,next)
+      if(next>d&&clear(p,'car')&&!this.occupied(p,'car',focus,playerRadius,a)){
+       this.distanceTravelled+=next-d;a.pose=p;a.turnDistance=next;a.wait=0;changed=true
+       if(next>=plan.length){a.track=plan.track;a.dir=plan.dir;a.s=plan.s;delete a.turn;delete a.turnDistance}
+      }else{a.speed=0;a.wait+=.05}
+      continue
+     }
+    }
     const look=Math.max(.7,a.speed*(a.kind==='car'?1.1:.65))
     const probe=sampleTrack(a.track,a.s+a.dir*Math.min(remaining,look),a.dir,a.kind)
     const free=clear(probe,a.kind)&&!this.occupied(probe,a.kind,focus,playerRadius,a)
-    const continuation=remaining<4?this.network.continuation(a.track,a.dir,a.kind):null
+    const continuation=remaining<4&&(a.kind==='person'||a.track.road.bridge)?this.network.continuation(a.track,a.dir,a.kind):null
     const target=free?Math.min(a.desired,continuation?a.desired:Math.max(0,(remaining-.15)*1.6)):0
     a.speed=clamp(a.speed+clamp(target-a.speed,-6*.05,2.8*.05),0,a.desired)
     let advance=Math.min(remaining,a.speed*.05),candidate=sampleTrack(a.track,a.s+a.dir*advance,a.dir,a.kind)
@@ -158,14 +222,15 @@ export const vehicleFootprint=(p:Pose):Point[]=>{
  for(const z of [-1.45,0,1.45])for(const x of [-.56,.56])points.push([p.x+c*x+s*z,p.z-s*x+c*z])
  return points
 }
-export function driveStep(state:Driving,input:DriveInput,dt:number,clear:(pose:Pose)=>boolean,onPavement:boolean):Driving{
- let p={...state};const n=Math.max(1,Math.ceil(Math.min(.2,Math.max(0,dt))/.025)),step=Math.min(.2,Math.max(0,dt))/n
+export function simulatedGrip(onPavement:boolean,wetness:number){return (onPavement?1:.72)*(1-.24*clamp(Number.isFinite(wetness)?wetness:0,0,1))}
+export function driveStep(state:Driving,input:DriveInput,dt:number,clear:(pose:Pose)=>boolean,onPavement:boolean,wetness=0,grade=0):Driving{
+ let p={...state};const grip=simulatedGrip(onPavement,wetness),slope=clamp(Number.isFinite(grade)?grade:0,-.3,.3);const n=Math.max(1,Math.ceil(Math.min(.2,Math.max(0,dt))/.025)),step=Math.min(.2,Math.max(0,dt))/n
  for(let i=0;i<n;i++){
-  const max=onPavement?16:6.5,thr=clamp(input.throttle,-1,1)
+  const max=(onPavement?16:6.5)*(1-.13*clamp(Number.isFinite(wetness)?wetness:0,0,1)),thr=clamp(input.throttle,-1,1)
   const target=input.brake?0:thr>0?max:thr<0?-4:0,rate=input.brake?13:thr===0?2.8:Math.sign(target)!==Math.sign(p.speed)&&Math.abs(p.speed)>.01?9:4.2
-  p.speed+=clamp(target-p.speed,-rate*step,rate*step)
+  p.speed+=clamp(target-p.speed,-rate*grip*step,rate*grip*step);if(thr!==0&&!input.brake&&Math.abs(p.speed)>.12)p.speed=clamp(p.speed-slope*3.1*step,-4,max)
   p.steer+=clamp(clamp(input.steer,-1,1)*.52-p.steer,-2.8*step,2.8*step)
-  const yaw=normAngle(p.yaw-p.speed/2.55*Math.tan(p.steer)*step/(1+Math.abs(p.speed)*.065))
+  const yaw=normAngle(p.yaw-p.speed/2.55*Math.tan(p.steer)*grip*step/(1+Math.abs(p.speed)*.065))
   const candidate={x:p.x-Math.sin(yaw)*p.speed*step,z:p.z-Math.cos(yaw)*p.speed*step,yaw}
   if(clear(candidate)){p.x=candidate.x;p.z=candidate.z;p.yaw=yaw}else{p.speed=0;break}
  }

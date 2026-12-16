@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {type Actor,type Driving,type Pose,MAX_CARS,MAX_PEDESTRIANS} from './mobility.ts'
+import {terrainAttitude} from './camera-rig.ts'
 type V=[number,number,number]
 const VEHICLES=[0x864a3d,0x345b72,0xd2c8a6,0x6e7f68,0x43494b,0x9c8f78,0x9b9da0,0x8f7050]
 const CLOTHES=[0x855647,0x4b6179,0x687b65,0xc6aa78,0x6b646a,0x9f9d94,0x805d6b,0x49615c]
@@ -15,11 +16,13 @@ class Batch{
  private rot=new T.Quaternion()
  private scale=new T.Vector3(1,1,1)
  private axis=new T.Vector3(0,1,0)
+ private tilt=new T.Quaternion()
+ private tiltEuler=new T.Euler()
  private count=0
  constructor(g:T.BufferGeometry,mat:T.Material,capacity:number,name:string){this.mesh=new T.InstancedMesh(g,mat,capacity);this.mesh.count=0;this.mesh.name=name;this.mesh.frustumCulled=false;this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.mesh.receiveShadow=true}
  start(){this.count=0}
- pose(p:Pose,y:number){
-  this.pos.set(p.x,y,p.z);this.rot.setFromAxisAngle(this.axis,p.yaw);this.root.compose(this.pos,this.rot,this.scale)
+ pose(p:Pose,y:number,pitch=0,roll=0){
+  this.pos.set(p.x,y,p.z);this.rot.setFromAxisAngle(this.axis,p.yaw);if(pitch||roll)this.rot.multiply(this.tilt.setFromEuler(this.tiltEuler.set(pitch,0,roll)));this.root.compose(this.pos,this.rot,this.scale)
  }
  part(p:Part){
   this.dummy.position.set(...p.p);this.dummy.scale.set(...p.s);this.dummy.rotation.set(p.rx??0,p.ry??0,p.rz??0);this.dummy.updateMatrix()
@@ -61,8 +64,8 @@ export class LivingActors{
  private height:(x:number,z:number)=>number
  constructor(height:(x:number,z:number)=>number){this.height=height;this.group.name='Local living activity';this.batches=[this.paint,this.glass,this.tires,this.hubs,this.bumpers,this.front,this.rear,this.plates,this.clothing,this.face,this.hair,this.shadow];this.group.add(...this.batches.map(b=>b.mesh))}
  private car(p:Pose,c:number,variant:number,steer=0){
-  const y=this.height(p.x,p.z)+.255,van=variant%4===3,roof=van?1.53:1.37
-  for(const b of [this.paint,this.glass,this.tires,this.hubs,this.bumpers,this.front,this.rear,this.plates,this.shadow])b.pose(p,y)
+  const y=this.height(p.x,p.z)+.255,tilt=terrainAttitude(p,this.height),van=variant%4===3,roof=van?1.53:1.37
+  for(const b of [this.paint,this.glass,this.tires,this.hubs,this.bumpers,this.front,this.rear,this.plates,this.shadow])b.pose(p,y,tilt.pitch,tilt.roll)
   // Body, hood/trunk and contrasting cabin roof; all shapes are original primitives.
   this.paint.part({p:[0,.63,0],s:[1.76,.60,4.20],color:c})
   this.paint.part({p:[0,.96,-1.22],s:[1.69,.16,1.40],color:c})

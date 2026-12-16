@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {RoadNetwork,LocalActivity,sampleTrack,actorOverlap,actorBlocks,driveStep,findVehicleSpawn,vehicleFootprint,MAX_CARS,MAX_PEDESTRIANS,ACTIVITY_RANGE} from '../src/mobility.ts'
+import {RoadNetwork,LocalActivity,sampleTrack,sampleTurn,actorOverlap,actorBlocks,driveStep,findVehicleSpawn,vehicleFootprint,MAX_CARS,MAX_PEDESTRIANS,ACTIVITY_RANGE} from '../src/mobility.ts'
 import {LivingActors} from '../src/actors.ts'
 import {RoadIndex,SpatialIndex} from '../src/world.ts'
 const rd=(name,points,extra={})=>({name,type:'side',width:6,points,...extra})
@@ -24,7 +24,7 @@ test('local activity is deterministic, bounded, road anchored; disabled and dist
  const focus={x:0,z:0,yaw:0},clear=()=>true,a=new LocalActivity(network,32),b=new LocalActivity(network,32)
  for(let i=0;i<180;i++){a.update(.05,focus,true,true,clear);b.update(.05,focus,true,true,clear)}
  assert.deepEqual(a.agents,b.agents);assert.ok(a.countCars>0&&a.countCars<=MAX_CARS);assert.ok(a.countPeople>0&&a.countPeople<=MAX_PEDESTRIANS)
- for(const v of a.agents){assert.deepEqual(v.pose,sampleTrack(v.track,v.s,v.dir,v.kind));assert.ok(v.s>=0&&v.s<=v.track.length)}
+ for(const v of a.agents){assert.deepEqual(v.pose,v.turn?sampleTurn(v.turn,v.turnDistance):sampleTrack(v.track,v.s,v.dir,v.kind));assert.ok(v.s>=0&&v.s<=v.track.length)}
  const previous=a.agents.map(a=>({...a.pose}));a.update(.05,focus,true,false,clear);assert.deepEqual(a.agents.slice(0,previous.length).map(a=>a.pose),previous)
  a.update(.05,{x:10000,z:10000,yaw:0},true,true,clear);assert.equal(a.agents.length,0);a.update(.05,focus,false,true,clear);assert.equal(a.agents.length,0)
 })
