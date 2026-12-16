@@ -46,7 +46,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of w.rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
- const heritage=new Heritage(), details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
+ const heritage=new Heritage(), details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const mid=center(p),base=g(...mid),floor=b.height,top=base+floor,r=seeded(featureSeed(...mid,1266))
  const wallKind=b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
@@ -66,7 +66,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let s=0;s<storeys;s++){const h=base+(s+.54)*floor/storeys,wh=Math.min(1.5,floor/storeys*.57),ww=Math.min(1.25,len/n*.45)
  const entry=j===0&&k===0&&s===0&&floor>3
  if(entry){doors.push({p:[x+nx*.14,base+1.1,z+nz*.14],s:[1,2.15,.10],ry});continue}
- if(lod==='near')frames.push({p:[x+nx*.08,h,z+nz*.08],s:[ww+.18,wh+.19,.12],ry});windows.push({p:[x+nx*.15,h,z+nz*.15],s:[ww,wh,.05],ry})
+ if(lod==='near')frames.push({p:[x+nx*.08,h,z+nz*.08],s:[ww+.18,wh+.19,.12],ry});(featureSeed(x,z,Math.round(h*100))%100<23?litWindows:windows).push({p:[x+nx*.15,h,z+nz*.15],s:[ww,wh,.05],ry})
  if(central){frames.push({p:[x+nx*.19,h,z+nz*.19],s:[.055,wh,.045],ry},{p:[x+nx*.19,h,z+nz*.19],s:[ww,.055,.045],ry});details.push({p:[x+nx*.12,h-wh/2-.065,z+nz*.12],s:[ww+.32,.12,.30],ry,color:col.clone().lerp(new T.Color(0xcab79a),.7)})}}
  }}
  }
@@ -98,8 +98,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const box=new T.BoxGeometry(1,1,1),column=new T.CylinderGeometry(1,1,1,7)
  const add=(geom:T.BufferGeometry,mat:T.Material,items:Inst[],shadow=lod==='near')=>{if(items.length)layer.add(instances(geom,mat,items,shadow))}
  const plain=new T.MeshStandardMaterial({roughness:.9})
- add(box,materials.frame,frames);add(box,materials.glass,windows,false);add(box,materials.door,doors)
- add(column,materials.metal,lamps,true);add(box,materials.metal,lampHeads,true)
+ add(box,materials.frame,frames);add(box,materials.glass,windows,false);add(box,materials.litGlass,litWindows,false);add(box,materials.door,doors)
+ add(column,materials.metal,lamps,true);if(lampHeads.length){const heads=instances(box,materials.lamp,lampHeads,true);heads.name='streetlight-heads';layer.add(heads)}
  add(box,plain,towers);if(towerRoofs.length)add(new T.ConeGeometry(1,1,5),plain,towerRoofs);add(box,plain,clockFaces)
  heritage.addTo(layer,lod==='near')
  const benchSlats:Inst[]=[],benchLegs:Inst[]=[],memorial:Inst[]=[]
@@ -144,7 +144,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }
  if(trunks.length)add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:8),bark,trunks)
  add(column,bark,branches)
- add(crown,new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves)
+ add(crown,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves)
  return {index,trees:treeCount,layer,heritage:parts.buildings.filter(b=>profileFor(b)).length}
 }
 /** Compatibility path for regression/geometry comparison; runtime uses the base plus streamed tiles. */

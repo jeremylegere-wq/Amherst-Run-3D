@@ -5,3 +5,16 @@
 @media(max-width:820px){.top{flex-wrap:wrap;gap:8px}.tools{flex-wrap:wrap;justify-content:flex-end}#landmark{max-width:155px}}
 @media(max-width:520px){.top{align-items:flex-start;flex-direction:column}.tools{width:100%;justify-content:flex-start}.tools button,.tools select{padding:8px 7px}#landmark{max-width:135px}.intro{width:min(245px,calc(100vw - 142px))}}
 .stream-status{border-top:1px solid #dec7a32e;margin-top:7px;padding-top:6px;color:#c9d4bb;font-size:10px;line-height:1.35;font-variant-numeric:tabular-nums}
+.environment-panel{position:fixed;right:30px;top:82px;z-index:5;width:min(320px,calc(100vw - 24px));padding:18px;background:#16261fee;border:1px solid #dec7a34f;border-radius:9px;box-shadow:0 16px 38px #0005;backdrop-filter:blur(8px)}
+.environment-heading,.clock-row,.environment-audio{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.environment-heading h2{font-family:Georgia,serif;font-weight:400;font-size:26px}
+.environment-heading button{padding:1px 10px;font-size:23px;line-height:1.2}
+.clock-row{font-size:12px;margin-top:16px;color:#e9dfce}.clock-row output{font-size:18px;font-weight:650;color:#f0cc92;font-variant-numeric:tabular-nums}
+#clock{width:100%;accent-color:#e9c58e;margin:9px 0 10px;cursor:pointer}
+.time-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:18px}.time-presets button{padding:7px 4px}
+.weather-label{font-size:12px;display:block;margin-bottom:6px;color:#e9dfce}
+.environment-panel #weather{width:100%;margin-bottom:10px}
+.setting{display:flex;align-items:center;gap:6px;font-size:12px;min-height:34px;cursor:pointer}.setting input{accent-color:#e9c58e;width:15px;height:15px}.setting small{margin-left:auto;color:#acb8a3;font-size:10px}
+.environment-audio{margin-top:10px;padding-top:11px;border-top:1px solid #dec7a32e;font-size:12px}.environment-audio button[aria-pressed="true"]{background:#ebc98f;color:#193326}
+@media(max-width:820px){.environment-panel{right:12px;top:106px}}
+@media(max-height:560px){.environment-panel{max-height:calc(100vh - 115px);overflow:auto}}

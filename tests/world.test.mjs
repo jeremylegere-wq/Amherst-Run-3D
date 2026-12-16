@@ -43,7 +43,7 @@ test('all heritage profiles resolve to unobstructed landmark viewpoints',()=>{
  for(const name of heritageNames){const b=w.buildings.find(b=>b.name===name);assert.ok(b,name);assert.ok(profileFor(b));const v=landmarkView(b,w,idx);assert.ok(v,name);assert.ok(Object.values(v).every(Number.isFinite));assert.equal(idx.blocked(v.x,v.z),false);}
 });
 test('GPU scene geometry is finite, includes instanced detail and valid bounds',()=>{
- const scene=new T.Scene(),mat=new T.MeshStandardMaterial(),m=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal'].map(k=>[k,mat]));
+ const scene=new T.Scene(),mat=new T.MeshStandardMaterial(),m=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal','lamp','litGlass','foliage'].map(k=>[k,mat]));
  const result=buildWorld(w,scene,m);let vertices=0,instanced=0,meshes=0;
  scene.traverse(o=>{if(o.isMesh){meshes++;const p=o.geometry.getAttribute('position');assert.ok(p.array.every(Number.isFinite));vertices+=p.count;if(o.isInstancedMesh){assert.ok(o.instanceMatrix.array.every(Number.isFinite));instanced+=o.count}}});
  assert.ok(vertices>100000);

@@ -11,7 +11,7 @@ const w=JSON.parse(readFileSync(new URL('../public/world/downtown.json',import.m
 const {manifest,payloads}=partitionWorld(w)
 const index=new SpatialIndex(w.buildings)
 const turn=()=>new Promise(resolve=>setImmediate(resolve))
-const mats=()=>{const m=new T.MeshStandardMaterial();return Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal'].map(k=>[k,m]))}
+const mats=()=>{const m=new T.MeshStandardMaterial();return Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal','lamp','litGlass','foliage'].map(k=>[k,m]))}
 const triangleCount=group=>{let total=0;group.traverse(o=>{if(o.isMesh){const g=o.geometry;total+=(g.index?.count??g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1)}});return total}
 
 test('deterministic tile partition preserves each whole footprint and every accepted LiDAR tree',()=>{

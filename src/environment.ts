@@ -1,0 +1,79 @@
+import * as T from 'three'
+import {seeded} from './world.ts'
+import {type AtmosphereSample,fogRange} from './atmosphere.ts'
+import type {makeMaterials} from './materials.ts'
+
+export function createSky(){
+ const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color()},horizon:{value:new T.Color()},sunDir:{value:new T.Vector3()},cloudAmount:{value:.36},sunGlow:{value:1.},stars:{value:0.},time:{value:0.},wind:{value:.2},night:{value:0.},storm:{value:0.}},vertexShader:`
+ varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+ `,fragmentShader:`
+ varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 sunDir;uniform float cloudAmount,sunGlow,stars,time,wind,night,storm;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
+ float fbm(vec2 p){float v=0.;float a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.05+vec2(1.71,3.14);a*=.48;}return v;}
+ void main(){
+  vec3 d=normalize(vDir);float y=clamp(d.y,0.,1.);vec3 c=mix(horizon,top,pow(y,.48));vec3 sd=normalize(sunDir);float s=max(dot(d,sd),0.);
+  // Original procedural star field on a spherical grid; fixed in sky coordinates.
+  vec2 st=vec2(atan(d.z,d.x)*150.,d.y*145.);vec2 cell=floor(st),f=fract(st);float h=hash(cell);
+  float star=(1.-smoothstep(.025,.13,length(f-vec2(hash(cell+17.),hash(cell+31.)))))*step(.965,h)*smoothstep(.02,.24,d.y);
+  c+=star*stars*vec3(.65,.78,1.)*(.4+.6*h);
+  float moon=max(dot(d,-sd),0.);
+  c+=night*(vec3(.07,.105,.17)*pow(moon,90.)+vec3(.55,.64,.81)*smoothstep(.99962,.99985,moon));
+  vec2 uv=d.xz/(max(d.y,0.)+.20)*3.2;
+  float cloud=fbm(uv+vec2(12.,4.)+vec2(.035,.014)*time*wind);
+  float edge=mix(.57,.25,cloudAmount);float mask=smoothstep(edge,edge+.19,cloud)*smoothstep(.01,.24,d.y);
+  vec3 cloudColor=mix(horizon*.63,vec3(.81,.83,.85),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88));
+  cloudColor=mix(cloudColor,mix(horizon*.50,vec3(.32,.37,.43),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88)),storm*.86);
+  c+=sunGlow*(vec3(.46,.24,.09)*pow(s,24.)+vec3(1.5,1.12,.75)*smoothstep(.99976,.99994,s));
+  c=mix(c,cloudColor,mask*.87);
+  gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+ }
+ `})
+ return new T.Mesh(new T.SphereGeometry(1200,32,24),material)
+}
+
+/** Rain inhabits a small camera-centred volume, GPU-animated, no per-drop CPU objects. */
+export function createRain(count=900){
+ const r=seeded(8294),pos=new Float32Array(count*6),ends=new Float32Array(count*2)
+ for(let i=0;i<count;i++){const x=(r()-.5)*46,y=r()*30,z=(r()-.5)*46;pos.set([x,y,z,x,y,z],i*6);ends[i*2+1]=1}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('end',new T.BufferAttribute(ends,1))
+ const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0.},wind:{value:.9},strength:{value:0.}},vertexShader:`
+ attribute float end;uniform float time,wind,strength;varying float vAlpha;
+ void main(){vec3 p=position;p.x=mod(p.x+23.+time*wind*2.2,46.)-23.;p.z=mod(p.z+23.+time*wind*.9,46.)-23.;p.y=mod(p.y-time*13.,30.)-6.;p+=end*vec3(wind*.14,-.65,wind*.055);
+ vAlpha=strength*.36*(1.-smoothstep(12.,23.,length(p.xz)))*smoothstep(.7,2.,length(p));gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}
+ `,fragmentShader:`
+ varying float vAlpha;void main(){gl_FragColor=vec4(.66,.76,.84,vAlpha);}
+ `})
+ const rain=new T.LineSegments(g,mat);rain.frustumCulled=false;rain.visible=false;return rain
+}
+
+/** Only a small reusable pool casts local illumination; no per-lamp shadow maps. */
+export function lampPool(base:T.Group,scene:T.Scene){
+ const positions:T.Vector3[]=[],heads=base.getObjectByName('streetlight-heads')
+ if(heads instanceof T.InstancedMesh){const m=new T.Matrix4();for(let i=0;i<heads.count;i++){heads.getMatrixAt(i,m);positions.push(new T.Vector3().setFromMatrixPosition(m))}}
+ const lights=Array.from({length:4},()=>{const l=new T.PointLight(0xffc078,0,21,2);l.visible=false;scene.add(l);return l})
+ let lastX=Infinity,lastZ=Infinity,lastNear:T.Vector3[]=[]
+ return {count:positions.length,update(x:number,z:number,night:number,aerial:boolean){
+  if(Math.hypot(x-lastX,z-lastZ)>6||!Number.isFinite(lastX)){lastNear=positions.map(p=>({p,d:Math.hypot(p.x-x,p.z-z)})).filter(v=>v.d<40).sort((a,b)=>a.d-b.d).slice(0,4).map(v=>v.p);lastX=x;lastZ=z}
+  let active=0
+  for(let i=0;i<lights.length;i++){const l=lights[i],p=lastNear[i];l.visible=!!p&&!aerial&&night>.045;l.intensity=l.visible?night*85:0;if(p)l.position.copy(p).y-=.22;if(l.visible)active++}
+  return active
+ }}
+}
+type Materials=ReturnType<typeof makeMaterials>
+export function applyAtmosphere(s:AtmosphereSample,sky:ReturnType<typeof createSky>,sun:T.DirectionalLight,moon:T.DirectionalLight,ambient:T.HemisphereLight,scene:T.Scene,materials:Materials,altitude:number,aerial:boolean){
+ const u=sky.material.uniforms;u.top.value.copy(s.sky);u.horizon.value.copy(s.horizon);u.sunDir.value.copy(s.direction);u.cloudAmount.value=s.climate.cloud;u.sunGlow.value=s.sunGlow;u.stars.value=s.stars;u.night.value=s.night;u.wind.value=s.climate.wind;u.storm.value=s.climate.rain
+ sun.color.copy(s.sunColor);sun.intensity=s.intensity;moon.intensity=s.moonIntensity;moon.position.copy(s.direction).multiplyScalar(-100);ambient.color.copy(s.hemiSky);ambient.groundColor.copy(s.hemiGround);ambient.intensity=s.ambient;scene.environmentIntensity=s.environment
+ const f=fogRange(s.climate,altitude,aerial)
+ if(scene.fog instanceof T.Fog){scene.fog.color.copy(s.fog);scene.fog.near=f.near;scene.fog.far=f.far}else scene.fog=new T.Fog(s.fog,f.near,f.far)
+ materials.lamp.emissiveIntensity=s.night*2.4;materials.litGlass.emissiveIntensity=s.night*.95
+ const wet=s.climate.wet;materials.asphalt.color.setHex(0x666567).lerp(new T.Color(0x363a40),wet);materials.asphalt.roughness=1-wet*.71;materials.concrete.roughness=1-wet*.5;materials.roof.roughness=1-wet*.44
+ materials.foliage.userData.windStrength.value=s.climate.wind
+}
+export function animateEnvironment(s:AtmosphereSample,time:number,sky:ReturnType<typeof createSky>,rain:ReturnType<typeof createRain>,materials:Materials,position:T.Vector3,aerial:boolean){
+ sky.material.uniforms.time.value=time;materials.foliage.userData.windTime.value=time
+ rain.visible=s.climate.rain>.015&&!aerial;rain.position.copy(position);rain.material.uniforms.time.value=time;rain.material.uniforms.wind.value=s.climate.wind;rain.material.uniforms.strength.value=s.climate.rain
+ if(materials.water.normalMap){materials.water.normalMap.offset.set((time*.009)%1,(time*.006)%1)}
+}

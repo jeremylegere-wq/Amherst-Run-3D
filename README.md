@@ -1,6 +1,6 @@
 # Amherst Run 3D
 
-**Milestone 03 — Streamed downtown (v0.3.0)**
+**Milestone 04 — Atmospheric Amherst (v0.4.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
@@ -49,7 +49,7 @@ npm run preview
 - **V** or **Aerial view**: survey the district, WASD to pan, drag to rotate and scroll to change height.
 - **R** or **Reset**: return to Victoria Square.
 - **Visit landmark**: jump to an unobstructed street-level view of any of six heritage buildings.
-- Lighting selector: clear day, golden hour, Maritime fog and blue hour.
+- **Atmosphere**: set simulated local solar time with a slider or Dawn / Noon / Sunset / Night shortcuts; independently choose Clear, Overcast, Maritime fog or Rain. Enable **Advance time** for an accelerated 24-hour cycle (four real minutes at normal active frame timing), toggle visual motion, and opt into original ambient audio. Motion respects reduced-motion preferences; sound begins off.
 - On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
 - The map shows your orientation and approximate relative position. The sector counter indicates streamed readiness and detailed neighbourhood tiles. Data & credits explains sources and generation.
 
@@ -69,6 +69,7 @@ The initial scene is a 1.3 × 1.3 km district (1.69 km²) centred near Victoria 
 - Collision against building footprints, movement bounds and terrain-following camera.
 - A deterministic, offline data exporter for regenerating an editable district from the original project.
 - Versioned sector manifest and 48 independently fetched 192 m tiles, with three distance/altitude-based LOD tiers, request/build budgets, hysteresis, automatic retries and GPU resource disposal. Stable per-feature randomisation keeps building and foliage colours consistent when detail changes.
+- Simulated latitude-aware solar path, variable sun/hemisphere/moon lighting, night stars, drifting procedural clouds, four independent weather conditions with eased transitions, animated near-sector foliage and rain, weather-reactive materials, night lamp/window emissive surfaces, four pooled local streetlights and optional synthesised wind/rain/daytime bird ambience. See [ATMOSPHERE.md](ATMOSPHERE.md).
 
 ## Architecture
 
@@ -82,12 +83,16 @@ amherst-run-3d/
   src/geometry.ts            # continuous base and per-sector LOD geometry
   src/tiles.ts               # partition, manifest, fetch and LOD selection
   src/streaming.ts           # budgeted asynchronous tile scheduler and eviction
+  src/atmosphere.ts          # independent solar-time and climate model
+  src/environment.ts         # sky, rain, fog, lights and animated uniforms
+  src/ambient-audio.ts       # original opt-in Web Audio ambience
   src/heritage.ts            # original heritage profiles, facade relief and landmark details
   src/materials.ts           # original repeatable surface textures and PBR materials
   src/main.ts                # renderer, lighting, controls, minimap, HUD
   src/style.css              # explorer interface
   tests/world.test.mjs       # source/data and actual finite geometry tests
   tests/streaming.test.mjs   # partition, LOD, async scheduling, recovery, geometry budget
+  tests/atmosphere.test.mjs  # solar, weather, particle and lamp-pool invariants
 ```
 
 ### Rebuild the geographic snapshot
@@ -109,13 +114,13 @@ The source schema is the bridge between the existing Python geospatial pipeline 
 1. **M1: Downtown rendering foundation** — implemented v0.1.0. Real-world map alignment, geographic data conversion, exploration and movement.
 2. **M2: Architectural and material fidelity** — first pass implemented v0.2.0. Six original procedural heritage profiles guided by public heritage records, physically based texture channels, trim/arches, improved trees, and landmark navigation. Later refine these with close-range reference photos and hand-authored GLB meshes; these are not exact architectural models.
 3. **M3: Streaming** — implemented first pass v0.3.0. 192 m building/tree sectors, asynchronously fetched payloads, three LOD tiers, per-sector batches, hysteresis, retries, eviction and bounded workload. Terrain and roads remain an uninterrupted base for this district. See [STREAMING.md](STREAMING.md) for architecture, metrics and remaining town-scale work.
-4. **M4: Atmospheric world** — dynamic day/night, water reflections, clouds, wind, precipitation, environmental sounds and improved ambient occlusion.
+4. **M4: Atmospheric world** — first pass implemented v0.4.0. Independent simulated solar time and weather controls, sky/clouds/rain/wind, wet materials, night lighting, water normal animation and optional ambient synthesis. Still to do: real scene reflections, refined ambient occlusion, richer soundscapes and volumetric weather.
 5. **M5: Town scale** — expand to the full map and surrounding landscape, including marsh/rail corridors and distant turbines. Reintroduce driving, traffic and game systems only after the visual/spatial renderer is stable.
 6. **M6: Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
 
-A pre-alpha rather than a photorealistic recreation: the six landmark profiles are distinguishable but still inferred geometry, not photogrammetry or measured elevations. Window counts, architectural proportions, facade orientation (estimated from nearby roads), roof caps, lighting, tower and monument shapes, and park furnishing are approximations. The source footprint and terrain are unchanged; inferred roof and tower geometry can extend above the LiDAR-derived massing. Ordinary buildings are still generalized. Some custom buildings, original game edits (including road grading, custom-building additions and detailed landmarks), complex roof shapes, bridges, land cover, and full zoning rules have not yet been integrated. No on-foot interiors, driving mechanics, audio, full-town streaming, filmic post-processing or real baked global illumination yet. LOD transitions replace sectors atomically but are not cross-faded, and distant facade and greenery detail is intentionally simplified. Large terrain/road datasets will need a second streaming pass. Real-world building heights and terrain are reused rather than hand-authored. Shadows are local; desktop performance and controller support need hardware testing.
+A pre-alpha rather than a photorealistic recreation: the six landmark profiles are distinguishable but still inferred geometry, not photogrammetry or measured elevations. Window counts, architectural proportions, facade orientation (estimated from nearby roads), roof caps, lighting, tower and monument shapes, and park furnishing are approximations. The source footprint and terrain are unchanged; inferred roof and tower geometry can extend above the LiDAR-derived massing. Ordinary buildings are still generalized. Some custom buildings, original game edits (including road grading, custom-building additions and detailed landmarks), complex roof shapes, bridges, land cover, and full zoning rules have not yet been integrated. No on-foot interiors, driving mechanics, full-town streaming, filmic post-processing or real baked global illumination yet. Time and weather are illustrative simulation, not real observations: no actual calendar date, moon phase, current weather or per-building occupancy. Water uses animated normal maps and environment highlights rather than scene reflections. Rain is a local visual effect and no hydrologic accumulation occurs. Ambient sounds are synthesised, not field recordings. LOD transitions replace sectors atomically but are not cross-faded, and distant facade and greenery detail is intentionally simplified. Large terrain/road datasets will need a second streaming pass. Real-world building heights and terrain are reused rather than hand-authored. Shadows are local; desktop performance and controller support need hardware testing.
 
 ## GitHub repository and deployment
 
