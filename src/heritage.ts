@@ -110,9 +110,10 @@ export class Heritage {
    if(p.kind==='court'&&len>6){const u=len/2,w=Math.min(len*.61,7.5);this.tri(pos(u-w/2,-.05,top+.35),pos(u+w/2,-.05,top+.35),pos(u,-.05,top+1.8),p.trim);this.box(pos(u,.3,top+.28),[w,.27,.72],p.stone,ry)}
   }else if(p.kind==='station'){for(const u of [len*.27,len*.76])this.box(pos(u,5,top+2.9),[.8,3,.8],p.stone,ry)}
  }
- addTo(layer:T.Group){
-  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,side:T.DoubleSide}),g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3));g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3));g.computeVertexNormals();const relief=new T.Mesh(g,m);relief.castShadow=true;relief.receiveShadow=true;layer.add(relief)
+ addTo(layer:T.Group,shadow=true){
+  if(!this.positions.length&&!this.solids.length&&!this.cylinders.length&&!this.cones.length)return
+  if(this.positions.length){const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,side:T.DoubleSide}),g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3));g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3));g.computeVertexNormals();const relief=new T.Mesh(g,m);relief.castShadow=shadow;relief.receiveShadow=true;layer.add(relief)}
   const material=new T.MeshStandardMaterial({roughness:.86}),o=new T.Object3D()
-  for(const [geom,items] of [[new T.BoxGeometry(),this.solids],[new T.CylinderGeometry(1,1,1,8),this.cylinders],[new T.ConeGeometry(1,1,8),this.cones]] as const){if(!items.length)continue;const mesh=new T.InstancedMesh(geom,material,items.length);items.forEach((v,i)=>{o.position.set(...v.p);o.scale.set(...v.s);o.rotation.y=v.ry||0;o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,v.color!)});mesh.computeBoundingSphere();mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh)}
+  for(const [geom,items] of [[new T.BoxGeometry(),this.solids],[new T.CylinderGeometry(1,1,1,8),this.cylinders],[new T.ConeGeometry(1,1,8),this.cones]] as const){if(!items.length)continue;const mesh=new T.InstancedMesh(geom,material,items.length);items.forEach((v,i)=>{o.position.set(...v.p);o.scale.set(...v.s);o.rotation.y=v.ry||0;o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,v.color!)});mesh.computeBoundingSphere();mesh.castShadow=shadow;mesh.receiveShadow=true;layer.add(mesh)}
  }
 }

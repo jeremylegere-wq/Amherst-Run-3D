@@ -4,3 +4,4 @@
 #landmark{max-width:220px}
 @media(max-width:820px){.top{flex-wrap:wrap;gap:8px}.tools{flex-wrap:wrap;justify-content:flex-end}#landmark{max-width:155px}}
 @media(max-width:520px){.top{align-items:flex-start;flex-direction:column}.tools{width:100%;justify-content:flex-start}.tools button,.tools select{padding:8px 7px}#landmark{max-width:135px}.intro{width:min(245px,calc(100vw - 142px))}}
+.stream-status{border-top:1px solid #dec7a32e;margin-top:7px;padding-top:6px;color:#c9d4bb;font-size:10px;line-height:1.35;font-variant-numeric:tabular-nums}

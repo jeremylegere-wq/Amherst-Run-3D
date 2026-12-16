@@ -3,3 +3,6 @@ dist/
 __pycache__/
 *.log
 .DS_Store
+
+# Reproducible build-time sector payloads
+public/world/tiles/

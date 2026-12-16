@@ -1,13 +1,16 @@
 {
   "name": "amherst-run-3d",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Open-data immersive 3D Amherst, Nova Scotia",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "tiles": "node scripts/tile_world.mjs",
+    "predev": "npm run tiles",
+    "prebuild": "npm run tiles"
   },
   "keywords": [],
   "author": "",
