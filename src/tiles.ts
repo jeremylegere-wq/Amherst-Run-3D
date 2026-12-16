@@ -96,7 +96,7 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
    }
   }flush()
  }
- for(const r of w.roads)sections(r.points,(tile,points)=>tile.roads!.push({...r,points}),r.width/2+2)
+ for(const r of w.roads)sections(r.points,(tile,points)=>tile.roads!.push({...r,points}),r.width/2+5)
  for(const r of w.rails)sections(r,(tile,points)=>tile.rails!.push(points),3)
  // Clip large park, water and parking surfaces to the cell rectangle.
  function clipPoly(points:Point[],b:Bounds){
@@ -117,7 +117,7 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
   }
  }
  const {trees:_,buildings:__,...rest}=w
- const overview:Overview={...rest,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar})=>({points,name,height,landmark,tower,steeple,lidar}))}
+ const overview:Overview={...rest,buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
  const manifest:TileManifest={version:2,size,overview,tiles:[...descriptors.values()],stats:{candidates:w.trees.length,trees,buildings:w.buildings.length}}
  return {manifest,payloads}
 }

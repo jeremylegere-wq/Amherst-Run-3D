@@ -87,7 +87,7 @@ def export(root,out):
         height=round(max(2.5,min(35,float(a.get("height") or (9 if a.get("landmark") else 5.4)))),2)
         roof=a.get("roof","flat")
         rh=min(height*.75,max(0,float(a.get("roof_height") or 0))) if roof in ("hip","gable") and len(pts)==4 else 0
-        buildings.append({"points":[local(pt) for pt in pts],"height":height,"roof":roof if rh else "flat","roofHeight":round(rh,2),"ridgeAcross":bool(a.get("ridge_across")),"material":a.get("material","siding"),"color":a.get("colour"),"roofColor":a.get("roof_colour"),"name":a.get("label",a.get("tags",{}).get("name","")),"landmark":a.get("landmark",""),"tower":bool(a.get("tower")),"steeple":a.get("steeple","none"),"storeys":a.get("storeys"),"lidar":bool(a.get("lidar"))})
+        buildings.append({"points":[local(pt) for pt in pts],"height":height,"roof":roof if rh else "flat","roofHeight":round(rh,2),"ridgeAcross":bool(a.get("ridge_across")),"material":a.get("material","siding"),"color":a.get("colour"),"roofColor":a.get("roof_colour"),"name":a.get("label",a.get("tags",{}).get("name","")),"landmark":a.get("landmark",""),"tower":bool(a.get("tower")),"steeple":a.get("steeple","none"),"storeys":a.get("storeys"),"lidar":bool(a.get("lidar")),"buildingType":a.get("tags",{}).get("building","yes"),"amenity":a.get("tags",{}).get("amenity",""),"sourceMaterial":a.get("material","")})
     chosen={}
     for x,y,hh in zip(unpack(t["x"]),unpack(t["y"]),unpack(t["h"])):
         a=(x*t["unit_xy"],y*t["unit_xy"]);ht=hh*t["unit_h"]

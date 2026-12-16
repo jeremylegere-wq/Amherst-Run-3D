@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
-import {SpatialIndex,RoadIndex,ground,landmarkView,type Point} from './world.ts'
+import {SpatialIndex,RoadIndex,ground,landmarkView,center,type Point} from './world.ts'
 import {loadManifest,fetchTile} from './tiles.ts'
 import {ChunkManager} from './streaming.ts'
 import {makeMaterials} from './materials.ts'
@@ -10,6 +10,7 @@ import {climates,weatherNames,formatHour,advanceHour,blendClimate,sampleAtmosphe
 import {createSky,createRain,lampPool,applyAtmosphere,animateEnvironment} from './environment.ts'
 import {AmbientAudio} from './ambient-audio.ts'
 import {regionalLandmarks} from './regional-landmarks.ts'
+import {footprintArea} from './architecture.ts'
 import './style.css'
 
 const el=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
@@ -59,13 +60,19 @@ async function boot(){
  const setMode=(v:Mode)=>{mode=v;syncFog();camera.near=v==='aerial'?4:.25;camera.updateProjectionMatrix();el('mode').textContent=v==='walk'?'Aerial view':'Street view';if(v==='aerial'){document.exitPointerLock?.();pitch=-1.02;flyY=260;syncFog()}else{pitch=-.02;if(index.blocked(x,z)){const ox=x,oz=z;let found=false;for(let a=1;a<=30&&!found;a++){for(let n=0;n<16;n++){const px=ox+Math.cos(n*Math.PI/8)*a,pz=oz+Math.sin(n*Math.PI/8)*a;if(!index.blocked(px,pz)&&px>world.bounds[0]+2&&px<world.bounds[2]-2&&pz>world.bounds[1]+2&&pz<world.bounds[3]-2){x=px;z=pz;found=true;break}}}if(!found)reset()}followY=g(x,z)+1.7};crosshair.hidden=v!=='walk'||!started;el('hint').textContent=v==='walk'?'WASD · Mouse to look · Shift run · V aerial view · Esc release':'WASD pan · Drag to rotate · Scroll to zoom · V street view'}
  const visit=el<HTMLSelectElement>('landmark')
  for(const name of heritageNames){const building=world.buildings.find(b=>b.name===name);if(!building)continue;const viewpoint=landmarkView(building,world,index);if(!viewpoint)continue;const option=document.createElement('option');option.value=name;option.textContent=name==='Station'?'Railway Station':name;visit.append(option)}
+ const scenic=new Map<string,NonNullable<ReturnType<typeof landmarkView>>>()
+ // Select survey-tagged, road-adjacent examples instead of arbitrary hard-coded tourist positions.
+ for(const [tag,label] of [['house','Residential street'],['industrial','Industrial streetscape']]){
+  const candidates=world.buildings.filter(b=>b.buildingType===tag&&!b.landmark&&footprintArea(b.points)>(tag==='house'?55:180)&&b.points.length>=4&&Math.hypot(...center(b.points))>(tag==='house'?420:900)&&roadIndex.distance(...center(b.points),100,true)<55).sort((a,b)=>Math.hypot(...center(a.points))-Math.hypot(...center(b.points)))
+  for(const b of candidates.slice(0,15)){const v=landmarkView(b,world,index);if(!v||roadIndex.distance(v.x,v.z,100,true)>24)continue;scenic.set(tag,{...v,yaw:v.yaw+(tag==='house'?.38:-.42)});const option=document.createElement('option');option.value='scene:'+tag;option.textContent=label+' · '+(roadIndex.nearest(v.x,v.z,80)||'Amherst');visit.append(option);break}
+ }
  const jump=(a:number,b:number)=>{document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const turbines=world.landmarks.filter(l=>l.kind==='turbine').sort((a,b)=>a.x-b.x),border=world.landmarks.find(l=>l.kind==='lighthouse')
  const destinations=new Map<string,Point>()
  if(border)destinations.set('Nova Scotia welcome centre',[border.x,border.z])
  if(turbines.length){destinations.set('Western wind farm',[turbines[0].x,turbines[0].z]);const east=turbines[turbines.length-1];destinations.set('Eastern wind farm',[east.x,east.z])}
  for(const name of destinations.keys()){const option=document.createElement('option');option.value='region:'+name;option.textContent=name;visit.append(option)}
- visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=b?landmarkView(b,world,index):null;if(!v)return;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
+ visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const start=()=>{started=true;intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk')void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='walk'?'aerial':'walk')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})

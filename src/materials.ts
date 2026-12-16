@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { seeded } from './world.ts'
-type Kind='grass'|'asphalt'|'concrete'|'sandstone'|'brick'|'siding'|'roof'
+type Kind='grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'
 const SIZE=256
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
@@ -19,9 +19,10 @@ function textureSet(kind:Kind){
    const variation=stone[row*cols+col]-.5
    if(mortar){shade=136+fine*14; height=46+fine*12; tint=[1.06,1.03,.99]}
    else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=215+variation*42+coarse*(kind==='brick'?24:52)+fine*26+bevel*9;height=127+bevel*62+coarse*36+fine*25;tint=[1.03,1,.96]}
-  }else if(kind==='grass'){shade=197+large*9+coarse*13+fine*32;height=125+fine*48+coarse*25;tint=[1.03,1.05,.88]}
-  else if(kind==='asphalt'){shade=178+fine*44+coarse*21+large*18;height=125+fine*58;rough=246}
-  else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?40:0;height=seam?42:135+fine*25;rough=232}
+  }else if(kind==='grass'){shade=198+large*18+coarse*18+fine*42;height=125+fine*20+coarse*15;tint=[1.03,1.04,.94]}
+  else if(kind==='asphalt'){shade=184+fine*42+coarse*27+large*22;height=125+fine*36;rough=246}
+  else if(kind==='gravel'){const grain=noise(x,y,32),stone=grain>.58||fine>.32;shade=stone?209+fine*44:162+coarse*31+large*22;height=stone?168+fine*38:105+fine*20;rough=247;tint=[1.03,1,.94]}
+  else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?25:0;height=seam?42:135+fine*25;rough=232}
   else if(kind==='siding'){const joint=y%16;shade=220+fine*13+coarse*16-(joint===0?70:joint===1?30:0);height=joint===0?60:115+joint*5+fine*8;rough=216}
   else if(kind==='roof'){const row=Math.floor(y/16),rx=(x+(row%2)*16)%32,ry=y%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
   const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
@@ -41,6 +42,16 @@ function waterNormals(){
 export function makeMaterials(){
  const maps=new Map<Kind,T.Texture[]>()
  const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap,roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
+ // A second rotated, lower-frequency sample breaks the obvious five-metre repeat.
+ const varied=(m:T.MeshStandardMaterial,amount:number,scale:number)=>{
+  m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  #ifdef USE_MAP
+   vec2 regionalUV=mat2(.8,.6,-.6,.8)*vMapUv*${scale.toFixed(4)}+vec2(.173,.627);
+   float regionalGrain=dot(texture2D(map,regionalUV).rgb,vec3(.299,.587,.114));
+   diffuseColor.rgb*=1.0+${amount.toFixed(3)}*(regionalGrain-.43);
+  #endif`)}
+  m.customProgramCacheKey=()=> 'amherst-multiscale-'+amount+'-'+scale;return m
+ }
  const plain=(color:number,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
  const foliage=new T.MeshStandardMaterial({roughness:.93,flatShading:false}),windTime={value:0},windStrength={value:.27}
  foliage.userData.windTime=windTime;foliage.userData.windStrength=windStrength
@@ -56,5 +67,5 @@ export function makeMaterials(){
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
  const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.55,.55)
- return {foliage,lamp,litGlass,grass:material('grass',0x798852,true,.065),asphalt:material('asphalt',0x666567,false,.025),concrete:material('concrete',0xbeb5a4,false,.018),park:material('grass',0x839753,false,.08),gravel:material('concrete',0xa79c89,false,.035),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {foliage,lamp,litGlass,grass:varied(material('grass',0x84945e,true,.028),.58,.123),asphalt:varied(material('asphalt',0x666567,false,.025),.43,.19),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),roof:material('roof',0xffffff,true,.035),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }

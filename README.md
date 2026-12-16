@@ -1,16 +1,20 @@
 # Amherst Run 3D
 
-**Milestone 05 — Regional Amherst (v0.5.0)**
+**Milestone 06 — Streets and architectural character (v0.6.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
 
-Actual WebGL captures from the heritage district (v0.2.0, not concept art).
+Actual WebGL development captures from v0.6.0 (not concept art). The residential and industrial façades use different building archetypes, and the landmark-specific courthouse geometry remains in the world.
 
-![Courthouse street-level view](docs/courthouse-preview.jpg)
+![Residential street on Lusby Street](docs/m6-residential.jpg)
 
-![Aerial view of the real downtown street grid](docs/aerial-preview.jpg)
+![Industrial streetscape on Tupper Boulevard](docs/m6-industrial.jpg)
+
+![Courthouse from Victoria Street East](docs/m6-courthouse.jpg)
+
+[Aerial view of the earlier downtown development milestone](docs/aerial-preview.jpg).
 
 ## Start locally
 
@@ -48,7 +52,7 @@ npm run preview
 - WASD / up-down arrows: move; mouse or left-right arrows: look; Shift: faster movement.
 - **V** or **Aerial view**: survey Amherst and its surroundings, WASD to pan, drag to rotate and scroll to change height.
 - **R** or **Reset**: return to Victoria Square.
-- **Travel to landmark**: visit six heritage buildings in street view or the border welcome centre and two wind farms by aerial view.
+- **Travel to landmark**: visit six heritage buildings, a residential street and an industrial streetscape in street view or the border welcome centre and two wind farms by aerial view.
 - **Atmosphere**: set simulated local solar time with a slider or Dawn / Noon / Sunset / Night shortcuts; independently choose Clear, Overcast, Maritime fog or Rain. Enable **Advance time** for an accelerated 24-hour cycle (four real minutes at normal active frame timing), toggle visual motion, and opt into original ambient audio. Motion respects reduced-motion preferences; sound begins off.
 - On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
 - The **Local / Region** map shows orientation and position; click a point to fly there. The sector counter indicates streamed readiness and detailed neighbourhood tiles. Data & credits explains sources and generation.
@@ -59,7 +63,8 @@ The regional scene covers a 17.675 × 14.025 km survey rectangle (~247.89 km²),
 
 - Three.js WebGL 2 renderer, perspective walk and aerial cameras.
 - Real terrain elevations and building positions; procedural siding, brick, sandstone, shingle and surface textures.
-- Terrain-conforming roads, approximate sidewalks, road markings, lamps, and trees.
+- Terrain-conforming roads, approximate sidewalks, road shoulders/markings, lamps and trees.
+- Source-aware residential, commercial, civic, outbuilding and industrial façade profiles, inferred porches and entrance paths, utility poles, road-name signs, rail sleepers, parking markings, and varied woodland/lowland materials. See [VISUAL_FIDELITY.md](VISUAL_FIDELITY.md).
 - Directional shadow mapping, procedural albedo, roughness and height/bump maps, environment lighting, atmospheric fog and layered procedural clouds.
 - Six individually styled heritage profiles: courthouse, Old Post Office, First Baptist Church, Dominion Building, railway station and Trinity-St. Stephen’s United Church. Arched openings, window mullions, detailed stone courses, clock dials, columns, roof shapes, turrets and cornices are modeled as original mesh relief.
 - Victoria Square paths, benches and an interpretive cenotaph at the inherited memorial location. Paths and park furniture are illustrative, not surveyed.
@@ -88,12 +93,16 @@ amherst-run-3d/
   src/environment.ts         # sky, rain, fog, lights and animated uniforms
   src/ambient-audio.ts       # original opt-in Web Audio ambience
   src/regional-landmarks.ts  # original regional landmark meshes
+  src/architecture.ts       # source-aware building designs and entrance planning
+  src/landscape.ts          # seamless multi-scale landscape colour
+  src/streetscape.ts        # bounded procedural streetscape and sign atlas
   src/heritage.ts            # original heritage profiles, facade relief and landmark details
   src/materials.ts           # original repeatable surface textures and PBR materials
   src/main.ts                # renderer, lighting, controls, minimap, HUD
   src/style.css              # explorer interface
   tests/world.test.mjs       # source/data and actual finite geometry tests
   tests/streaming.test.mjs   # partition, LOD, async scheduling, recovery, geometry budget
+  tests/visual.test.mjs      # source classification and visual safety invariants
   tests/town.test.mjs        # coverage, seams and regional streaming invariants
   tests/atmosphere.test.mjs  # solar, weather, particle and lamp-pool invariants
 ```
@@ -110,8 +119,10 @@ The first build fetches and caches them, subsequent builds use the verified loca
 2. **M2: Architectural and material fidelity** — first pass implemented v0.2.0. Six original procedural heritage profiles guided by public heritage records, physically based texture channels, trim/arches, improved trees, and landmark navigation. Later refine these with close-range reference photos and hand-authored GLB meshes; these are not exact architectural models.
 3. **M3: Streaming** — implemented first pass v0.3.0. 192 m building/tree sectors, asynchronously fetched payloads, three LOD tiers, per-sector batches, hysteresis, retries, eviction and bounded workload. Terrain and roads remain an uninterrupted base for this district. See [STREAMING.md](STREAMING.md) for architecture, metrics and remaining town-scale work.
 4. **M4: Atmospheric world** — first pass implemented v0.4.0. Independent simulated solar time and weather controls, sky/clouds/rain/wind, wet materials, night lighting, water normal animation and optional ambient synthesis. Still to do: real scene reflections, refined ambient occlusion, richer soundscapes and volumetric weather.
-5. **M5: Town scale** — implemented v0.5.0. Full survey-covered Amherst and surrounding landscape, streamed terrain/roads/rail/water, woodland tint, 17 turbines and regional navigation. See [TOWN_EXPANSION.md](TOWN_EXPANSION.md). Next: refine streets and landscape material fidelity before driving, traffic and other game systems.
-6. **M6: Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+5. **M5: Town scale** — implemented v0.5.0. Full survey-covered Amherst and surrounding landscape, streamed terrain/roads/rail/water, woodland tint, 17 turbines and regional navigation. See [TOWN_EXPANSION.md](TOWN_EXPANSION.md). Preserved in Milestone 06.
+6. **M6: Visual fidelity** — first pass implemented v0.6.0. Source-aware building profiles, inferred architectural detailing and front approaches, reading actual street names, streetscape props, improved landscape/vegetation and distinct residential and industrial travel views. See [VISUAL_FIDELITY.md](VISUAL_FIDELITY.md).
+7. **M7: Deeper place fidelity and interaction** — refine landmarks and land-use data; add physical streetscape collision and exploration interactions; consider driving and traffic after profiling.
+8. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
 

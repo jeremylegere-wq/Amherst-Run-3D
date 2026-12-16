@@ -2,8 +2,8 @@ import * as THREE from 'three'
 export type Point = [number, number]
 export type Poly = { points: Point[]; name?: string }
 export type Road = Poly & { type: string; width: number; surface?: string; bridge?: number; lanes?: number }
-export type Footprint = Poly & { height:number; landmark?:string; tower:boolean; steeple:string; lidar:boolean }
-export type Building = Footprint & { roof: string; roofHeight: number; ridgeAcross: boolean; material: string; color?: number[]|null; roofColor?: number[]|null; storeys?:number|null }
+export type Footprint = Poly & { height:number; landmark?:string; tower:boolean; steeple:string; lidar:boolean; buildingType?:string; amenity?:string }
+export type Building = Footprint & { roof: string; roofHeight: number; ridgeAcross: boolean; material: string; color?: number[]|null; roofColor?: number[]|null; storeys?:number|null; sourceMaterial?:string }
 export type Terrain = { x:number; z:number; step:number; nx:number; nz:number; heights:ArrayLike<number>; unit?:number; woodland?:ArrayLike<number> }
 export type World = { version:number; source:{ repository:string; commit:string; origin:Point; center:Point; attribution:string; elevation:string; trees:string; buildingHeights:string; licence:string }; bounds:[number,number,number,number]; spawn:Point; terrain:Terrain; roads:Road[]; buildings:Building[]; parks:Poly[]; parking:Poly[]; water:Poly[]; rails:Point[][]; trees:[number,number,number][]; landmarks:{name:string;kind:string;x:number;z:number;h?:number;blade?:number;phase?:number;heading?:number}[] }
 export type Overview = Omit<World,'buildings'|'trees'> & {buildings:Footprint[]}
@@ -69,5 +69,8 @@ export class RoadIndex {
   }
  }
  blocked(x:number,z:number){return (this.cells.get(Math.floor(x/64)+','+Math.floor(z/64))||[]).some(s=>distSegment(x,z,s.a,s.b)<(s.road.width||6)/2+.25)}
- nearest(x:number,z:number,radius=110){let distance=radius,name='';for(let i=Math.floor((x-radius)/64);i<=Math.floor((x+radius)/64);i++)for(let j=Math.floor((z-radius)/64);j<=Math.floor((z+radius)/64);j++)for(const s of this.cells.get(i+','+j)||[]){if(!s.road.name)continue;const d=distSegment(x,z,s.a,s.b);if(d<distance){distance=d;name=s.road.name}}return name}
+ private *nearby(x:number,z:number,radius:number){for(let i=Math.floor((x-radius)/64);i<=Math.floor((x+radius)/64);i++)for(let j=Math.floor((z-radius)/64);j<=Math.floor((z+radius)/64);j++)yield* this.cells.get(i+','+j)||[]}
+ nearest(x:number,z:number,radius=110){let distance=radius,name='';for(const s of this.nearby(x,z,radius)){if(!s.road.name)continue;const d=distSegment(x,z,s.a,s.b);if(d<distance){distance=d;name=s.road.name}}return name}
+ distance(x:number,z:number,radius=100,namedOnly=false){let d=radius;for(const s of this.nearby(x,z,radius)){if(namedOnly&&!s.road.name)continue;d=Math.min(d,distSegment(x,z,s.a,s.b))}return d}
+ clearance(x:number,z:number,radius=20){let d=radius;for(const s of this.nearby(x,z,radius))d=Math.min(d,distSegment(x,z,s.a,s.b)-(s.road.width||6)/2);return d}
 }
