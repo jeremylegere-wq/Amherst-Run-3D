@@ -27,8 +27,12 @@ The infrastructure plan is cached per overview and indexed in 64 m bins. Its cen
 
 ## Validation
 
-Seven new automated tests cover source-chainage seam continuity, nested LOD stations, no road-conflicting/duplicated ties, bridge-only span ownership, snapshot-wide counts and ownership, finite/disposable geometry, crossing transition meshes a source-linked traversable bridge study, and terrain-facet clipping on synthetic sharp grades. Existing navigation and geometry tests also run unchanged. All 109 tests and TypeScript typechecking passed against the generated snapshot; Vite production compilation passed. Physical hardware performance is not yet benchmarked (Vite retains its existing bundle-size warning).
+Seven new automated tests cover source-chainage seam continuity, nested LOD stations, no road-conflicting/duplicated ties, bridge-only span ownership, snapshot-wide counts and ownership, finite/disposable geometry, crossing transition meshes a source-linked traversable bridge study, and terrain-facet clipping on synthetic sharp grades. Existing navigation and geometry tests also run unchanged. All 109 tests and TypeScript typechecking passed against the generated snapshot; Vite production compilation passed. Headless Chromium with software WebGL loaded both study locations, exported the photo-mode captures below, and verified route creation to the County Museum and route clearing without browser errors. A visual inspection caught steep terrain showing through existing road ribbons; the final captures verify the terrain-facet correction. Physical hardware performance is not yet benchmarked (Vite retains its existing bundle-size warning).
 
 ## Inspect
 
 In Travel, select Railway · Victoria St W or Infrastructure · Highway 2 bridge. Photo mode allows independent framing and elevation. These studies show the original interpretation of available geography rather than a surveyed transport reconstruction.
+
+![Victoria Street West railway crossing](docs/m20-rail.jpg)
+
+![Highway 2 bridge approach](docs/m20-bridge.jpg)

@@ -8,6 +8,13 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 The mapped railway corridor now has wider ballast shoulders, paired rail profiles, terrain-following timber sleepers and tapered rail-head transitions at the inferred level crossings. A deterministic plan from the unclipped source coordinates supplies 20,653 sleeper positions across 19 railway polylines; ties are omitted within mapped road corridors. All 30 bridge-tagged road segments have 712 continuous edge sections with understated guardrails and posts, without altering the terrain-relative road surfaces. Terrain-facet clipping prevents road ribbons from cutting through sharp slopes and follows the source elevation model. Details are batched and reduced at distance. Select **Railway · Victoria St W** or the new **Infrastructure · Highway 2 bridge** Travel viewpoint. See [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 
+
+Actual v0.20.0 WebGL photo-mode captures:
+
+![Victoria Street West crossing and rail corridor](docs/m20-rail.jpg)
+
+![Highway 2 bridge approach with terrain-conforming pavement and original guardrails](docs/m20-bridge.jpg)
+
 Original storefront artwork adds six distinct visual styles, source-tag-guided generic signage, glazing with illustrated merchandise, counters and café seating, shallow framing, and warm night window highlights. The actual snapshot supports 166 display panels and 32 signboards across 37 eligible commercial buildings. Residential window atlases add curtains, blinds, and varied glazing; non-landmark walls receive restrained material variation and base weathering without changing footprint or height. The near/mid tiers share batched atlas planes and the far tier keeps the silhouette. Choose **Storefront study** or a residential viewpoint in Travel and compare Natural, Cinematic and Retro 2000. See [LOCAL_MATERIAL_CRAFT.md](LOCAL_MATERIAL_CRAFT.md).
 
 Actual v0.19.0 WebGL photo-mode captures:
