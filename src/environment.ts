@@ -76,7 +76,7 @@ export function applyAtmosphere(s:AtmosphereSample,sky:ReturnType<typeof createS
  sun.color.copy(s.sunColor);sun.intensity=s.intensity;moon.intensity=s.moonIntensity;moon.position.copy(s.direction).multiplyScalar(-100);ambient.color.copy(s.hemiSky);ambient.groundColor.copy(s.hemiGround);ambient.intensity=s.ambient;scene.environmentIntensity=s.environment
  const f=fogRange(s.climate,altitude,aerial)
  if(scene.fog instanceof T.Fog){scene.fog.color.copy(s.fog);scene.fog.near=f.near;scene.fog.far=f.far}else scene.fog=new T.Fog(s.fog,f.near,f.far)
- materials.lamp.emissiveIntensity=s.night*2.4;materials.litGlass.emissiveIntensity=s.night*.95
+ materials.lamp.emissiveIntensity=s.night*2.4;materials.litGlass.emissiveIntensity=s.night*.95;if(materials.shopWindow){materials.shopWindow.emissiveIntensity=s.night*.78;materials.shopWindow.roughness=.50-s.climate.wet*.12}if(materials.houseWindow)materials.houseWindow.emissiveIntensity=s.night*.92
  const wet=s.climate.wet;materials.asphalt.color.setHex(0x666567).lerp(new T.Color(0x363a40),wet);materials.asphalt.roughness=1-wet*.71;materials.concrete.roughness=1-wet*.5;if(materials.sidewalk){materials.sidewalk.color.setHex(0xc4bfb0).lerp(new T.Color(0x8a8b84),wet*.68);materials.sidewalk.roughness=1-wet*.54}if(materials.curb)materials.curb.roughness=1-wet*.42;if(materials.streetWear){materials.streetWear.color.setHex(0xffffff).lerp(new T.Color(0x8c9295),wet*.75);materials.streetWear.roughness=.96-wet*.54}materials.roof.roughness=1-wet*.44
  materials.foliage.userData.windStrength.value=s.climate.wind;if(materials.foliage.userData.leafLight)materials.foliage.userData.leafLight.value=(1-s.night)*(.035+.03*s.climate.sun);if(materials.bark)materials.bark.color.setHex(0xffffff).lerp(new T.Color(0xc0bcb3),wet*.43)
 }
