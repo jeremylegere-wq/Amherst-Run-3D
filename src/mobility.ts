@@ -1,4 +1,5 @@
 import {type Point,type Road,seeded} from './world.ts'
+import {DEFAULT_ACTIVITY,PERSON_ROLES,VEHICLE_FORMS,weightedChoice,type ActivityProfile,type PersonRole,type VehicleForm} from './activity-profile.ts'
 
 export type Pose={x:number;z:number;yaw:number}
 export type Track={id:number;road:Road;length:number;ends:number[]}
@@ -6,7 +7,7 @@ type Segment={track:Track;i:number;a:Point;b:Point;s:number;length:number}
 export type Projection={track:Track;s:number;distance:number}
 export type AgentKind='car'|'person'
 export type TurnPlan={track:Track;dir:1|-1;s:number;samples:Pose[];distances:number[];length:number}
-export type Actor={id:number;kind:AgentKind;track:Track;s:number;dir:1|-1;speed:number;desired:number;pose:Pose;color:number;phase:number;wait:number;turn?:TurnPlan;turnDistance?:number;junctionRetry?:number}
+export type Actor={id:number;kind:AgentKind;track:Track;s:number;dir:1|-1;speed:number;desired:number;pose:Pose;color:number;phase:number;wait:number;turn?:TurnPlan;turnDistance?:number;junctionRetry?:number;vehicle?:VehicleForm;role?:PersonRole;pause?:number;untilPause?:number}
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const d2=(a:Pose,b:Pose)=>Math.hypot(a.x-b.x,a.z-b.z)
 const normAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -138,33 +139,37 @@ export class LocalActivity {
   if(actorOverlap(p,kind,focus,playerRadius>1?'car':'person',.55))return true
   return this.agents.some(a=>a!==ignore&&actorOverlap(p,kind,a.pose,a.kind,.40))
  }
- private spawn(kind:AgentKind,focus:Pose,clear:Clearance,playerRadius:number,candidates:Projection[]){
+ private spawn(kind:AgentKind,focus:Pose,clear:Clearance,playerRadius:number,candidates:Projection[],profile:ActivityProfile){
   for(let tries=0;tries<70;tries++){
    if(!candidates.length)return false
    const c=candidates[Math.floor(this.rng()*candidates.length)],track=c.track
-   if(kind==='person'&&track.road.bridge)continue
+   if(kind==='person'&&(track.road.bridge||/motorway|trunk/.test(track.road.type)))continue
    const dir=this.rng()<.5?1:-1,s=clamp(c.s+(this.rng()-.5)*340,3,track.length-3)
    if(track.length<24||(dir===1?track.length-s:s)<17)continue
    const pose=sampleTrack(track,s,dir,kind),d=d2(pose,focus)
-   if(d<18||d>ACTIVITY_RANGE-20||kind==='person'&&Math.hypot(pose.x,pose.z)>1300||!clear(pose,kind)||this.occupied(pose,kind,focus,playerRadius))continue
+   if(d<18||d>ACTIVITY_RANGE-20||!clear(pose,kind)||this.occupied(pose,kind,focus,playerRadius))continue
    // Validate a short forward stretch so traffic does not spawn against a wall or verge gap.
    if(![2,5,9].every(n=>clear(sampleTrack(track,s+dir*n,dir,kind),kind)))continue
-   const id=this.serial++,desired=kind==='car'?(track.road.type==='main'?8.6:6.4)+this.rng()*2.8:.85+this.rng()*.65
-   this.agents.push({id,kind,track,s,dir,speed:0,desired,pose,color:Math.floor(this.rng()*8),phase:this.rng()*Math.PI*2,wait:0});return true
+   const id=this.serial++,vehicle=kind==='car'?weightedChoice(VEHICLE_FORMS,profile.vehicleWeights,this.rng()):undefined,role=kind==='person'?weightedChoice(PERSON_ROLES,profile.personWeights,this.rng()):undefined
+   const desired=kind==='car'?((track.road.type==='main'?8.6:6.4)+this.rng()*2.8)*(vehicle==='van'||vehicle==='pickup'?.86:1):({commuter:1.3,shopper:1.04,worker:1.18,stroller:.80}[role!]+this.rng()*.24)
+   this.agents.push({id,kind,track,s,dir,speed:0,desired,pose,color:Math.floor(this.rng()*8),phase:this.rng()*Math.PI*2,wait:0,vehicle,role,untilPause:9+this.rng()*16});return true
   }
   return false
  }
  /** Fixed 20 Hz motion and bounded refill. Stops have no crash or harm mechanics. */
- update(dt:number,focus:Pose,enabled:boolean,animate:boolean,clear:Clearance,playerRadius=.35){
+ update(dt:number,focus:Pose,enabled:boolean,animate:boolean,clear:Clearance,playerRadius=.35,profile:ActivityProfile=DEFAULT_ACTIVITY){
   if(!enabled)return this.clear()
   let changed=false
   for(let i=this.agents.length-1;i>=0;i--){const a=this.agents[i];if(d2(a.pose,focus)>ACTIVITY_RANGE+45||a.wait>8&&d2(a.pose,focus)>45){this.agents.splice(i,1);changed=true}}
   this.refill-=Math.min(.25,Math.max(0,dt))
   if(this.refill<=0){
-   const roads=this.network.nearby(focus.x,focus.z,ACTIVITY_RANGE),budget=this.agents.length===0?MAX_CARS+MAX_PEDESTRIANS:5
-   for(let i=0;i<budget;i++){const nc=this.countCars,np=this.countPeople,kind:AgentKind=nc<MAX_CARS&&(np>=MAX_PEDESTRIANS||nc/MAX_CARS<=(np/MAX_PEDESTRIANS))?'car':'person'
-    if(nc>=MAX_CARS&&np>=MAX_PEDESTRIANS)break
-    if(!this.spawn(kind,focus,clear,playerRadius,roads)){const other=kind==='car'?'person':'car';if((other==='car'?nc<MAX_CARS:np<MAX_PEDESTRIANS)&&this.spawn(other,focus,clear,playerRadius,roads))changed=true;else break}else changed=true
+   const cars=clamp(Math.round(profile.cars),0,MAX_CARS),people=clamp(Math.round(profile.people),0,MAX_PEDESTRIANS)
+   // Reduce surplus gradually and only away from the visitor; never teleport a nearby actor.
+   for(const kind of ['car','person'] as const){const count=kind==='car'?this.countCars:this.countPeople,target=kind==='car'?cars:people;if(count>target){const far=this.agents.filter(a=>a.kind===kind&&d2(a.pose,focus)>42&&!a.turn).sort((a,b)=>d2(b.pose,focus)-d2(a.pose,focus))[0];if(far){this.agents.splice(this.agents.indexOf(far),1);changed=true}}}
+   const roads=this.network.nearby(focus.x,focus.z,ACTIVITY_RANGE),budget=this.agents.length===0?cars+people:5
+   for(let i=0;i<budget;i++){const nc=this.countCars,np=this.countPeople,kind:AgentKind=nc<cars&&(np>=people||nc/Math.max(1,cars)<=np/Math.max(1,people))?'car':'person'
+    if(nc>=cars&&np>=people)break
+    if(!this.spawn(kind,focus,clear,playerRadius,roads,profile)){const other=kind==='car'?'person':'car';if((other==='car'?nc<cars:np<people)&&this.spawn(other,focus,clear,playerRadius,roads,profile))changed=true;else break}else changed=true
    }
    this.refill=.6
   }
@@ -173,6 +178,15 @@ export class LocalActivity {
   while(this.tickRemainder>=.05){this.tickRemainder-=.05
    for(const a of this.agents){
     const remaining=a.dir===1?a.track.length-a.s:a.s
+    if(a.kind==='person'&&(a.role==='shopper'||a.role==='stroller')){
+     if((a.pause??0)>0){a.pause=Math.max(0,a.pause!-.05);a.speed=0;continue}
+     a.untilPause=(a.untilPause??15)-.05
+     // Brief pauses are bounded and never introduced at a road endpoint.
+     if(a.untilPause<=0&&remaining>9&&a.s>9&&a.track.length-a.s>9){
+      a.untilPause=12+this.rng()*22
+      if(!this.agents.some(v=>v!==a&&d2(v.pose,a.pose)<3)){a.pause=1.1+this.rng()*2.1;a.speed=0;changed=true;continue}
+     }
+    }
     if(a.kind==='car'){
      a.junctionRetry=Math.max(0,(a.junctionRetry??0)-.05)
      if(!a.turn&&remaining<=7&&a.junctionRetry===0){
@@ -186,7 +200,7 @@ export class LocalActivity {
      if(a.turn){
       const plan=a.turn,d=a.turnDistance??0,probe=sampleTurn(plan,d+Math.max(.8,a.speed*.9))
       const free=clear(probe,'car')&&!this.occupied(probe,'car',focus,playerRadius,a)
-      a.speed=clamp(a.speed+clamp((free?4:0)-a.speed,-7*.05,2.8*.05),0,4)
+      a.speed=clamp(a.speed+clamp((free?4*profile.speed:0)-a.speed,-7*.05,2.8*.05),0,4)
       const next=Math.min(plan.length,d+a.speed*.05),p=sampleTurn(plan,next)
       if(next>d&&clear(p,'car')&&!this.occupied(p,'car',focus,playerRadius,a)){
        this.distanceTravelled+=next-d;a.pose=p;a.turnDistance=next;a.wait=0;changed=true
@@ -199,7 +213,8 @@ export class LocalActivity {
     const probe=sampleTrack(a.track,a.s+a.dir*Math.min(remaining,look),a.dir,a.kind)
     const free=clear(probe,a.kind)&&!this.occupied(probe,a.kind,focus,playerRadius,a)
     const continuation=remaining<4&&(a.kind==='person'||a.track.road.bridge)?this.network.continuation(a.track,a.dir,a.kind):null
-    const target=free?Math.min(a.desired,continuation?a.desired:Math.max(0,(remaining-.15)*1.6)):0
+    const desired=a.desired*(a.kind==='car'?profile.speed:profile.walkSpeed)
+    const target=free?Math.min(desired,continuation?desired:Math.max(0,(remaining-.15)*1.6)):0
     a.speed=clamp(a.speed+clamp(target-a.speed,-6*.05,2.8*.05),0,a.desired)
     let advance=Math.min(remaining,a.speed*.05),candidate=sampleTrack(a.track,a.s+a.dir*advance,a.dir,a.kind)
     if(advance>0&&clear(candidate,a.kind)&&!this.occupied(candidate,a.kind,focus,playerRadius,a)){
@@ -246,3 +261,4 @@ export function findVehicleSpawn(network:RoadNetwork,focus:Pose,clear:(p:Pose)=>
  }
  return result
 }
+
