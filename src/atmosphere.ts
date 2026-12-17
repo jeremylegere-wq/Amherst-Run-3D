@@ -26,14 +26,15 @@ export function blendClimate(from:Climate,to:Climate,t:number):Climate{
 export type AtmosphereSample={direction:T.Vector3;lightDirection:T.Vector3;sky:T.Color;horizon:T.Color;fog:T.Color;sunColor:T.Color;hemiSky:T.Color;hemiGround:T.Color;intensity:number;moonIntensity:number;ambient:number;environment:number;night:number;twilight:number;sunGlow:number;stars:number;climate:Climate}
 export function sampleAtmosphere(hour:number,latitude:number,climate:Climate):AtmosphereSample{
  const direction=solarDirection(hour,latitude),elev=direction.y,day=smooth(elev,-.12,.24),sunrise=smooth(elev,-.10,.07)*(1-smooth(elev,.13,.48)),night=1-smooth(elev,-.13,.09),star=1-smooth(elev,-.28,-.06)
- const sky=new T.Color(0x101b38).lerp(new T.Color(0x639dc8),day),horizon=new T.Color(0x35465f).lerp(new T.Color(0xc1d8e3),day).lerp(new T.Color(0xf4ad77),sunrise*.85)
+ const sky=new T.Color(0x101b38).lerp(new T.Color(0x5590bf),day),horizon=new T.Color(0x35465f).lerp(new T.Color(0xc8dee8),day).lerp(new T.Color(0xf4ad77),sunrise*.85)
  sky.lerp(new T.Color(0x748baf),sunrise*.40)
  const graySky=new T.Color(0x364250).lerp(new T.Color(0x9eabb1),day),grayHorizon=new T.Color(0x465063).lerp(new T.Color(0xc0c7c4),day)
  sky.lerp(graySky,climate.haze*.82);horizon.lerp(grayHorizon,climate.haze*.95);sky.multiplyScalar(1-climate.rain*.26);horizon.multiplyScalar(1-climate.rain*.19)
  const fog=horizon.clone().lerp(grayHorizon,climate.haze*.45)
- const sunColor=new T.Color(0x9cb8ef).lerp(new T.Color(0xfff4df),day).lerp(new T.Color(0xffb775),sunrise*.9)
+ const sunColor=new T.Color(0x9cb8ef).lerp(new T.Color(0xfff0da),day).lerp(new T.Color(0xffb775),sunrise*.9)
  // Use a soft blue moon key at night, rather than a below-ground directional light.
  const lightDirection=direction.clone();lightDirection.y=Math.max(.12,lightDirection.y);lightDirection.normalize()
- return {direction,lightDirection,sky,horizon,fog,sunColor,hemiSky:new T.Color(0x7187bb).lerp(new T.Color(0xbfd7e8),day),hemiGround:new T.Color(0x41454f).lerp(new T.Color(0x887c61),day),intensity:(2.8*smooth(elev,-.035,.40)+1.08*sunrise*smooth(elev,-.025,.10))*climate.sun,moonIntensity:.25*night*(.5+.5*climate.sun),ambient:T.MathUtils.lerp(.50,1.35,day)*(1-climate.rain*.28)+climate.haze*.45*day,environment:T.MathUtils.lerp(.13,.28,day),night,twilight:sunrise,sunGlow:smooth(elev,-.08,.08)*climate.sun,stars:star*(1-climate.haze*.85),climate}
+ return {direction,lightDirection,sky,horizon,fog,sunColor,hemiSky:new T.Color(0x687ea9).lerp(new T.Color(0xc5d8ea),day),hemiGround:new T.Color(0x343d48).lerp(new T.Color(0x847961),day),intensity:(3.0*smooth(elev,-.035,.40)+1.08*sunrise*smooth(elev,-.025,.10))*climate.sun,moonIntensity:.25*night*(.5+.5*climate.sun),ambient:T.MathUtils.lerp(.40,1.13,day)*(1-climate.rain*.16)+climate.haze*.54*day,environment:T.MathUtils.lerp(.10,.25,day),night,twilight:sunrise,sunGlow:smooth(elev,-.08,.08)*climate.sun,stars:star*(1-climate.haze*.85),climate}
 }
 export function fogRange(climate:Climate,altitude:number,aerial:boolean){return {near:climate.near+(aerial?Math.max(0,altitude)*.85:0),far:aerial?climate.far+Math.max(0,altitude)*1.25:Math.min(climate.far,780)}}
+

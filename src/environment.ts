@@ -20,11 +20,18 @@ export function createSky(){
   float moon=max(dot(d,-sd),0.);
   c+=night*(vec3(.07,.105,.17)*pow(moon,90.)+vec3(.55,.64,.81)*smoothstep(.99962,.99985,moon));
   vec2 uv=d.xz/(max(d.y,0.)+.20)*3.2;
-  float cloud=fbm(uv+vec2(12.,4.)+vec2(.035,.014)*time*wind);
+  vec2 cloudUV=uv+vec2(12.,4.)+vec2(.035,.014)*time*wind;
+  float cloud=fbm(cloudUV);
+  // Higher thin cloud streaks and a directional edge highlight on the lower cloud deck.
+  float veil=noise(vec2(d.x/(max(d.y,0.)+.32)*9.,d.z/(max(d.y,0.)+.32)*3.5)+vec2(time*.012*wind,18.));
+  float highCloud=smoothstep(.63,.83,veil)*smoothstep(.10,.55,d.y)*(1.-storm*.8);
+  c=mix(c,mix(horizon,vec3(.82,.85,.87),.56),highCloud*.18*(1.-night*.94));
   float edge=mix(.57,.25,cloudAmount);float mask=smoothstep(edge,edge+.19,cloud)*smoothstep(.01,.24,d.y);
   vec3 cloudColor=mix(horizon*.63,vec3(.81,.83,.85),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88));
   cloudColor=mix(cloudColor,mix(horizon*.50,vec3(.32,.37,.43),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88)),storm*.86);
   c+=sunGlow*(vec3(.46,.24,.09)*pow(s,24.)+vec3(1.5,1.12,.75)*smoothstep(.99976,.99994,s));
+  float illuminated=smoothstep(edge+.025,edge+.14,cloud)*(1.-smoothstep(edge+.14,edge+.24,cloud))*pow(s,3.)*sunGlow;
+  cloudColor+=vec3(.32,.19,.08)*illuminated*(1.-storm*.75);
   c=mix(c,cloudColor,mask*.87);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
@@ -71,7 +78,7 @@ export function applyAtmosphere(s:AtmosphereSample,sky:ReturnType<typeof createS
  if(scene.fog instanceof T.Fog){scene.fog.color.copy(s.fog);scene.fog.near=f.near;scene.fog.far=f.far}else scene.fog=new T.Fog(s.fog,f.near,f.far)
  materials.lamp.emissiveIntensity=s.night*2.4;materials.litGlass.emissiveIntensity=s.night*.95
  const wet=s.climate.wet;materials.asphalt.color.setHex(0x666567).lerp(new T.Color(0x363a40),wet);materials.asphalt.roughness=1-wet*.71;materials.concrete.roughness=1-wet*.5;if(materials.sidewalk){materials.sidewalk.color.setHex(0xc4bfb0).lerp(new T.Color(0x8a8b84),wet*.68);materials.sidewalk.roughness=1-wet*.54}if(materials.curb)materials.curb.roughness=1-wet*.42;if(materials.streetWear){materials.streetWear.color.setHex(0xffffff).lerp(new T.Color(0x8c9295),wet*.75);materials.streetWear.roughness=.96-wet*.54}materials.roof.roughness=1-wet*.44
- materials.foliage.userData.windStrength.value=s.climate.wind
+ materials.foliage.userData.windStrength.value=s.climate.wind;if(materials.foliage.userData.leafLight)materials.foliage.userData.leafLight.value=(1-s.night)*(.035+.03*s.climate.sun);if(materials.bark)materials.bark.color.setHex(0xffffff).lerp(new T.Color(0xc0bcb3),wet*.43)
 }
 export function animateEnvironment(s:AtmosphereSample,time:number,sky:ReturnType<typeof createSky>,rain:ReturnType<typeof createRain>,materials:Materials,position:T.Vector3,aerial:boolean){
  sky.material.uniforms.time.value=time;materials.foliage.userData.windTime.value=time

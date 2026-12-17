@@ -1,10 +1,12 @@
 # Amherst Run 3D
 
-**Milestone 16 — Connected exploration (v0.16.0)**
+**Milestone 17 — Environmental detail and ambience (v0.17.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
+
+Four original inferred tree forms retain the mapped LiDAR locations and heights. Near trees now have tapered branch structures, irregular textured crowns and fine leaf silhouettes, with more economical silhouettes in the distance. Deterministic fern and sedge clusters bring detail to woodland edges and rural verges. Refined sky and daylight tones, local root contact shading and an adaptive sun-shadow frustum improve the landscape without changing the geographic snapshot. See [ENVIRONMENT_DETAIL.md](ENVIRONMENT_DETAIL.md).
 
 Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of three curated scenic journeys. Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
 
@@ -260,8 +262,9 @@ The first build fetches and caches them, subsequent builds use the verified loca
 14. **M14: Townscape coherence** — implemented v0.14.0. 241 compact interpreted residential roofs, three roof material families, storefront awnings and glazing, industrial multi-bay fronts, three architecture studies, and elevated photo framing. See [TOWNSCAPE_VISUAL_FIDELITY.md](TOWNSCAPE_VISUAL_FIDELITY.md).
 15. **M15: Street-scale atmosphere** — restored as part of v0.16.0. Asphalt grain, lane tint, illustrative wear, pavement joints and curbs, rural verge dressing and a fixed-view rendering benchmark. See [STREET_ATMOSPHERE.md](STREET_ATMOSPHERE.md).
 16. **M16: Connected exploration** — implemented v0.16.0. Source-road graph, route overlays, ground arrows, three curated journeys, off-route replanning and roadside arrival. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
-17. **M17: Environmental detail and ambience** — improve original vegetation, lighting and street-level texture realism, with further optimization.
-12. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+17. **M17: Environmental detail and ambience** — implemented v0.17.0. Four inferred tree forms, tapered branching, original foliage and bark textures, bounded understory, richer daylight and view-local adaptive shadows. See [ENVIRONMENT_DETAIL.md](ENVIRONMENT_DETAIL.md).
+18. **M18: Local identity and ambient life** — strengthen the connection between town character, local streets and ambient activity.
+19. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
 

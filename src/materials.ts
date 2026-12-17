@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { seeded } from './world.ts'
-type Kind='sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
+type Kind='bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
 const SIZE=256
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
@@ -24,7 +24,8 @@ function textureSet(kind:Kind){
   else if(kind==='gravel'){const grain=noise(x,y,32),stone=grain>.58||fine>.32;shade=stone?209+fine*44:162+coarse*31+large*22;height=stone?168+fine*38:105+fine*20;rough=247;tint=[1.03,1,.94]}
   else if(kind==='sidewalk'){const seam=Math.min(y,SIZE-1-y)<2,bevel=Math.min(y,SIZE-1-y)<5;shade=seam?164+fine*13:218+fine*16+coarse*17+(bevel?-11:0);height=seam?68:bevel?118:139+fine*20;rough=232;tint=[1.015,1,.97]}
   else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?25:0;height=seam?42:135+fine*25;rough=232}
-  else if(kind==='foliage'){const patch=noise(x,y,16),fleck=noise(x,y,32);shade=193+patch*36+fleck*23+coarse*25+fine*21;height=110+patch*35+fleck*31;rough=245;tint=[1.025,1.035,.94]}
+  else if(kind==='foliage'){const patch=noise(x,y,16),fleck=noise(x,y,32),leaf=noise(x*1.0,y*.72+fine*8,32);shade=190+patch*39+fleck*25+coarse*22+fine*19+(leaf>.68?17:leaf<.28?-18:0);height=108+patch*37+fleck*30+leaf*20;rough=244;tint=[1.02,1.035,.96]}
+  else if(kind==='bark'){const fineRidge=noise(x,y,32),grain=noise(x,y,8),ridge=Math.sin(x/SIZE*Math.PI*28+(grain-.5)*2.1+Math.sin(y/SIZE*Math.PI*4)*.42);shade=190+ridge*28+(fineRidge-.5)*43+coarse*21+fine*31;height=126+ridge*39+fineRidge*28;rough=247;tint=[1.04,1,.94]}
   else if(kind==='stucco'){shade=219+fine*26+coarse*18+large*9;height=135+fine*32+coarse*12;rough=246}
   else if(kind==='metalSiding'){const rib=x%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
   else if(kind==='siding'){const joint=y%16;shade=220+fine*13+coarse*16-(joint===0?70:joint===1?30:0);height=joint===0?60:115+joint*5+fine*8;rough=216}
@@ -34,6 +35,22 @@ function textureSet(kind:Kind){
   const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
  }
  return canvases.map((c,i)=>{c.getContext('2d')!.putImageData(images[i],0,0);const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=i===0?T.SRGBColorSpace:T.NoColorSpace;tex.anisotropy=8;return tex})
+}
+/** Original alpha-cutout leaf clusters for the outlines of close trees. */
+function leafSilhouetteTexture(){
+ const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d')!,r=seeded(41707)
+ const lobes=[[0,0,.42],[-.38,-.14,.32],[.38,-.23,.30],[-.35,.36,.27],[.25,.43,.30],[.04,-.51,.29]]
+ for(const [u,v,rad] of lobes)for(let i=0;i<130;i++){
+  const a=r()*6.283,d=Math.sqrt(r())*rad,px=n*(.5+(u+Math.cos(a)*d)*.48),py=n*(.5+(v+Math.sin(a)*d)*.48),size=2.9+3.5*r(),ratio=.48+r()*.26,tone=Math.round(177+78*r())
+  g.fillStyle='rgb('+tone+','+Math.min(255,tone+4)+','+Math.max(0,tone-5)+')';g.beginPath();g.ellipse(px,py,size,size*ratio,a+r()*1.6,0,Math.PI*2);g.fill()
+ }
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;return tex
+}
+function contactTexture(){
+ const n=48,data=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const r=Math.hypot((x+.5)/n*2-1,(y+.5)/n*2-1),a=Math.max(0,1-r);data.set([255,255,255,Math.round(87*a*a)],(y*n+x)*4)
+ }
+ const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.magFilter=T.LinearFilter;t.minFilter=T.LinearFilter;t.needsUpdate=true;return t
 }
 /** Tileable tangent-space normal texture for gently rippled, non-planar water highlights. */
 function waterNormals(){
@@ -67,21 +84,31 @@ export function makeMaterials(){
   m.customProgramCacheKey=()=> 'amherst-multiscale-'+amount+'-'+scale;return m
  }
  const plain=(color:number,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
- const foliage=material('foliage',0xffffff,false,.025),windTime={value:0},windStrength={value:.27}
- foliage.userData.windTime=windTime;foliage.userData.windStrength=windStrength
- foliage.onBeforeCompile=shader=>{shader.uniforms.windTime=windTime;shader.uniforms.windStrength=windStrength;shader.vertexShader='uniform float windTime; uniform float windStrength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
- #ifdef USE_INSTANCING
- vec2 anchor=instanceMatrix[3].xz;
- float phase=anchor.x*.083+anchor.y*.061;
- float sway=(sin(windTime*1.3+phase)+.35*sin(windTime*2.7+phase*1.7))*.048*windStrength;
- transformed.x+=sway*(.7+.3*position.y);transformed.z+=sway*.4;
- #endif
- `)}
- foliage.customProgramCacheKey=()=> 'amherst-foliage-wind-v1'
+ const foliage=material('foliage',0xffffff,false,.034),windTime={value:0},windStrength={value:.27},leafLight={value:.06}
+ const leafCards=new T.MeshStandardMaterial({map:leafSilhouetteTexture(),color:0xffffff,roughness:.96,side:T.DoubleSide,alphaTest:.48})
+ const treeContact=new T.MeshBasicMaterial({map:contactTexture(),color:0x273321,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1})
+ const foliageShader=(m:T.MeshStandardMaterial,key:string)=>{
+  m.userData.windTime=windTime;m.userData.windStrength=windStrength;m.userData.leafLight=leafLight
+  m.onBeforeCompile=shader=>{shader.uniforms.windTime=windTime;shader.uniforms.windStrength=windStrength;shader.uniforms.leafLight=leafLight;shader.vertexShader='uniform float windTime; uniform float windStrength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  #ifdef USE_INSTANCING
+  vec2 anchor=instanceMatrix[3].xz;
+  float phase=floor(anchor.x*.12)*.71+floor(anchor.y*.12)*.53;
+  float sway=(sin(windTime*1.2+phase)+.32*sin(windTime*2.5+phase*1.7))*.047*windStrength;
+  transformed.x+=sway*(.70+.3*position.y);transformed.z+=sway*.55;
+  #endif
+  `)
+  shader.fragmentShader='uniform float leafLight;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   // Subtle daylight-dependent diffuse transmission, not literal leaf translucency.
+   totalEmissiveRadiance += diffuseColor.rgb * leafLight * vec3(.80,1.0,.47);
+  `)}
+  m.customProgramCacheKey=()=>key
+ }
+ foliageShader(foliage,'amherst-foliage-wind-v2');foliageShader(leafCards,'amherst-leaf-silhouette-v1')
+ const bark=material('bark',0xffffff,false,.048)
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
  const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.55,.55)
  const displayGlass=plain(0xffffff,.28,.23);displayGlass.map=shopGlassTexture()
- return {foliage,lamp,litGlass,displayGlass,grass:varied(material('grass',0x829360,true,.032),.72,.123),asphalt:varied(material('asphalt',0x666567,true,.031),.55,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),stucco:material('stucco',0xffffff,true,.018),metalSiding:material('metalSiding',0xffffff,true,.045),roof:material('roof',0xffffff,true,.035),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x829360,true,.032),.72,.123),asphalt:varied(material('asphalt',0x666567,true,.031),.55,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:material('sandstone',0xffffff,true,.065),brick:material('brick',0xffffff,true,.029),siding:material('siding',0xffffff,true,.018),stucco:material('stucco',0xffffff,true,.018),metalSiding:material('metalSiding',0xffffff,true,.045),roof:material('roof',0xffffff,true,.035),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }
 

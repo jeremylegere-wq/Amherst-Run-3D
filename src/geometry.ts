@@ -19,6 +19,8 @@ import {buildPublicSpaces} from './public-spaces.ts'
 import {buildRoadMarks} from './road-marks.ts'
 import {buildVerge} from './verge-landscape.ts'
 import {roadSurface,pavementTint,sidewalkUV,planStreetWear,streetWearTriangles} from './street-surfaces.ts'
+import {planTree,CROWN_ENVELOPE} from './vegetation.ts'
+import {buildForestFloor} from './forest-floor.ts'
 type V=[number,number,number]
 class Batch {
  p:number[]=[];uv:number[]=[];colors:number[]=[]
@@ -261,16 +263,27 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   add(box,new T.MeshStandardMaterial({roughness:.86}),memorial);if(benchSlats.length)add(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats);add(box,materials.metal,benchLegs)
  }
  add(box,plain,details,!regional&&lod==='near')
- const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[]
- const bark=new T.MeshStandardMaterial({color:0x63533d,roughness:1})
+ const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],woodParts:Inst[]=[],contact=new Batch()
+ const bark=materials.bark??new T.MeshStandardMaterial({color:0x63533d,roughness:1})
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
  const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'?0:1),cp=crown.attributes.position
- for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
+ for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=regional?Math.min(CROWN_ENVELOPE,1+.07*Math.sin(x*15+y*8)*Math.cos(z*12-y*13)+.043*Math.sin(z*10+x*7)):1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
  crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();if(regional&&lod==='near')n.lerp(new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i)),.28).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
  let treeCount=0
  for(const [x,z,h] of parts.trees){
   const r=seeded(featureSeed(x,z,7843)),y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<(regional&&woodlandAt(w.terrain,x,z)?.31:.12)
-  treeCount++;const rotation=r()*6.28,baseHue=.19+r()*.095,baseSat=.37+r()*.23,baseLight=.18+r()*.15
+  treeCount++;
+  if(regional){
+   const plan=planTree([x,z,h],!!woodlandAt(w.terrain,x,z),lod);if(lod!=='far')obstacles.push({x,z,r:plan.trunkRadius})
+   for(const p of plan.wood){const vec=new T.Vector3(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2]);woodParts.push({p:[x+(p.a[0]+p.b[0])/2,y+(p.a[1]+p.b[1])/2,z+(p.a[2]+p.b[2])/2],s:[p.radius,vec.length(),p.radius],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize()),color:new T.Color().setHSL(...p.color)})}
+   for(const p of [...plan.crowns,...plan.cards]){const v:Inst={p:[x+p.p[0],y+p.p[1],z+p.p[2]],s:p.s,ry:p.ry,color:new T.Color().setHSL(...p.color)};(p.card?leafCards:p.shape==='needle'?needles:leaves).push(v)}
+   // Small ground-root contact shading: terrain-following, no shadow-map or collision cost.
+   if(lod==='near'&&materials.treeContact&&roadIndex){const rad=Math.min(1.35,Math.max(.32,h*.095)),clear=roadIndex.clearance(x,z,12)>rad+.45&&!index.blocked(x,z,rad+.3)&&!(local?.water??[]).some(p=>inPolygon(x,z,p.points))&&!(local?.parking??[]).some(p=>inPolygon(x,z,p.points))
+    if(clear){const at=(a:number,r:number):V=>{const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;return [px,g(px,pz)+.078,pz]},v=at(0,0);for(let i=0;i<12;i++){const a=i*Math.PI/6,b=(i+1)*Math.PI/6;contact.tri(v,at(b,rad),at(a,rad),[[.5,.5],[.5+Math.cos(b)*.5,.5+Math.sin(b)*.5],[.5+Math.cos(a)*.5,.5+Math.sin(a)*.5]],white)}}
+   }
+   continue
+  }
+  const rotation=r()*6.28,baseHue=.19+r()*.095,baseSat=.37+r()*.23,baseLight=.18+r()*.15
   if(regional&&conifer){
   const c=new T.Color().setHSL(.29+r()*.045,.36+r()*.1,.21+r()*.065)
   if(lod==='far'){needles.push({p:[x,y+h*.60,z],s:[radius*.83,h*.40,radius*.83],ry:rotation,color:c});continue}
@@ -294,15 +307,19 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   }
  }
  if(trunks.length)add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:8),bark,trunks)
+ if(woodParts.length){add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:7),bark,woodParts);layer.children.at(-1)!.name='tree-branch-wood'}
  add(column,bark,branches)
  add(crown,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.93,flatShading:false}),leaves);if(leaves.length)layer.children.at(-1)!.name='tree-crowns'
  if(gardens.length)add(crown,new T.MeshStandardMaterial({roughness:.95}),gardens,false)
- if(needles.length)add(new T.ConeGeometry(1,2,lod==='far'?6:9),lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles)
+ if(needles.length){const needle=new T.ConeGeometry(1,2,lod==='far'?6:lod==='mid'?7:9,regional&&lod==='near'?3:1),p=needle.attributes.position;if(regional&&lod==='near'){for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),angle=Math.atan2(z,x),w=1+.075*Math.sin(angle*5+y*8);p.setXYZ(i,x*w,y,z*w)}needle.computeVertexNormals()}add(needle,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles);layer.children.at(-1)!.name='tree-needles'}
+ if(leafCards.length&&materials.leafCards){add(new T.PlaneGeometry(2,2),materials.leafCards,leafCards,false);layer.children.at(-1)!.name='tree-leaf-silhouettes'}
+ if(contact.p.length&&materials.treeContact){const mesh=contact.mesh(materials.treeContact);mesh.name='tree-root-contact';mesh.castShadow=false;mesh.receiveShadow=false;mesh.renderOrder=1;layer.add(mesh)}
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
   const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
   const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
   const front=buildFrontages(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[],...marks.userData.obstacles??[]])
-  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]))
+  const propList=[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]
+  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,propList),buildForestFloor(w,local,lod,index,roadIndex,propList))
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
  }
