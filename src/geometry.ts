@@ -15,6 +15,7 @@ import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} 
 import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
 import {buildCrossings,crossingsFor,railClear} from './railway.ts'
+import {buildInfrastructure} from './infrastructure.ts'
 import type {Obstacle} from './collision.ts'
 import {buildShoreline} from './shoreline.ts'
 import {buildPlaceLabels,planPlaceLabels} from './place-labels.ts'
@@ -92,7 +93,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(isMain&&road.name){const u=(b[0]-a[0])/d,v=(b[1]-a[1])/d;for(let q=2;q<d-2;q+=8){const len=Math.min(d-q-1,3.8),p:Point=[a[0]+u*q,a[1]+v*q],e:Point=[a[0]+u*(q+len),a[1]+v*(q+len)];if([p,e,[(p[0]+e[0])/2,(p[1]+e[1])/2]].every(v=>railClear(crossings,v[0],v[1])))strip(batches.yellow,p,e,.11,.30)}
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
- for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
+ for(const line of rails)for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1];if(regional){strip(batches.gravel,a,b,4.75,.026);strip(batches.gravel,a,b,3.95,.061)}strip(batches.gravel,a,b,3.4,.095);for(const offset of [-.74,.74]){if(regional&&lod!=='far')strip(batches.rail,a,b,.15,.175,offset);strip(batches.rail,a,b,.09,.199,offset)}}}
  if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
  const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
  const canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
@@ -335,6 +336,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(needles.length){const needle=new T.ConeGeometry(1,2,lod==='far'?6:lod==='mid'?7:9,regional&&lod==='near'?3:1),p=needle.attributes.position;if(regional&&lod==='near'){for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),angle=Math.atan2(z,x),w=1+.075*Math.sin(angle*5+y*8);p.setXYZ(i,x*w,y,z*w)}needle.computeVertexNormals()}add(needle,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles);layer.children.at(-1)!.name='tree-needles'}
  if(leafCards.length&&materials.leafCards){add(new T.PlaneGeometry(2,2),materials.leafCards,leafCards,false);layer.children.at(-1)!.name='tree-leaf-silhouettes'}
  if(contact.p.length&&materials.treeContact){const mesh=contact.mesh(materials.treeContact);mesh.name='tree-root-contact';mesh.castShadow=false;mesh.receiveShadow=false;mesh.renderOrder=1;layer.add(mesh)}
+ if(regional&&local?.cellBounds)layer.add(buildInfrastructure(w,local,lod))
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
   const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
   const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])

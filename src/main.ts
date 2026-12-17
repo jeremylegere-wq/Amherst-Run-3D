@@ -1,3 +1,4 @@
+import {bridgeStudy} from './infrastructure.ts'
 import {activityProfile} from './activity-profile.ts'
 import {ParkingLife,planParking,parkingFootprint,parkingStudy} from './parking-life.ts'
 import {DISTRICTS,districtAt,districtDefinition} from './districts.ts'
@@ -212,6 +213,7 @@ async function boot(){
  const crossing=crossingsFor(world).find(c=>c.name==='Victoria St W')
  if(crossing){for(const d of [19,-19,27,-27]){const cx=crossing.x+crossing.road[0]*d,cz=crossing.z+crossing.road[1]*d;if(blocked(cx,cz))continue
   scenic.set('rail',{x:cx,z:cz,yaw:Math.atan2(cx-crossing.x,cz-crossing.z),pitch:-.12});const option=document.createElement('option');option.value='scene:rail';option.textContent='Railway · Victoria St W';visit.append(option);break}}
+ const bridge=bridgeStudy(world.roads,blocked);if(bridge){const [x,z]=bridge.point,[a,b]=bridge.focus;scenic.set('infrastructure:bridge',{x,z,yaw:Math.atan2(x-a,z-b),pitch:-.105});const option=document.createElement('option');option.value='scene:infrastructure:bridge';option.textContent='Infrastructure · '+bridge.name+' bridge';visit.append(option)}
  const jump=(a:number,b:number)=>{playerCar=null;parking.clear();activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const turbines=world.landmarks.filter(l=>l.kind==='turbine').sort((a,b)=>a.x-b.x),border=world.landmarks.find(l=>l.kind==='lighthouse')
  const destinations=new Map<string,Point>()

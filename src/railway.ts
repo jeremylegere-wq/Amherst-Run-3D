@@ -46,7 +46,7 @@ export function crossingDeck(c:Crossing):{deck:Point[];rails:Point[][]}{
 export function buildCrossings(w:Overview,tile:TilePayload,lod:Lod){
  const group=new T.Group();group.name='rail-crossing-details';const b=tile.cellBounds
  if(!b||lod==='far')return group
- const decks:number[]=[],metal:number[]=[],grooves:number[]=[]
+ const decks:number[]=[],metal:number[]=[],grooves:number[]=[],approach:number[]=[]
  const q=(list:number[],a:Point,d:Point,c:Point,e:Point,y:number)=>{for(const p of [a,d,c,a,c,e])list.push(p[0],ground(w.terrain,...p)+y,p[1])}
  for(const c of crossingsFor(w)){
   if(c.x<b[0]||c.x>=b[2]||c.z<b[1]||c.z>=b[3])continue
@@ -54,9 +54,15 @@ export function buildCrossings(w:Overview,tile:TilePayload,lod:Lod){
   for(const [a,e] of d.rails){
    const dx=-c.rail[1],dz=c.rail[0],strip=(list:number[],half:number,h:number)=>{const p=(v:Point,s:number):Point=>[v[0]+dx*half*s,v[1]+dz*half*s];q(list,p(a,-1),p(a,1),p(e,1),p(e,-1),h)}
    strip(grooves,.115,.283);strip(metal,.044,.30)
+   // Join the raised crossing rail head to the ordinary rail over a short external approach.
+   for(const [end,other] of [[a,e],[e,a]]){const tangent=unit(sub(end,other)),outer:Point=[end[0]+tangent[0]*1.4,end[1]+tangent[1]*1.4]
+    const p=(v:Point,s:number):Point=>[v[0]+dx*.044*s,v[1]+dz*.044*s]
+    for(const [v,h] of [[p(end,-1),.30],[p(end,1),.30],[p(outer,1),.199],[p(end,-1),.30],[p(outer,1),.199],[p(outer,-1),.199]] as [Point,number][])approach.push(v[0],ground(w.terrain,...v)+h,v[1])
+   }
   }
  }
  const mesh=(data:number[],name:string,color:number,roughness:number)=>{if(!data.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data,3));g.computeVertexNormals();const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness,side:T.DoubleSide}));m.name=name;m.receiveShadow=true;group.add(m)}
- mesh(decks,'crossing-deck',0x6c6761,.9);mesh(grooves,'crossing-grooves',0x312d28,1);mesh(metal,'crossing-rails',0x9ea1a0,.42)
+ mesh(decks,'crossing-deck',0x6c6761,.9);mesh(grooves,'crossing-grooves',0x312d28,1);mesh(metal,'crossing-rails',0x9ea1a0,.42);mesh(approach,'crossing-rail-transitions',0x888c8a,.48)
  return group
 }
+
