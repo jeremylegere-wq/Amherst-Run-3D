@@ -16,6 +16,8 @@ export function landscapeTint(t:Terrain,x:number,z:number):[number,number,number
  const h=ground(t,x,z),slope=Math.hypot(ground(t,x+12.5,z)-ground(t,x-12.5,z),ground(t,x,z+12.5)-ground(t,x,z-12.5))/25
  const n=noise(x,z,47,357),macro=noise(x,z,220,927),small=noise(x,z,13,63),wood=woodlandAt(t,x,z),low=clamp((13-h)/12)*clamp((.08-slope)/.08)
  // Cooler deep woodland, warm lowland grasses, and lighter open ground.
- const brightness=.84+.23*n+.13*macro+.07*small
- return [brightness*mix(mix(.95,1.15,low),.61,wood),brightness*mix(mix(1.02,.94,low),.82,wood),brightness*mix(mix(.86,.60,low),.73,wood)]
+ const patch=noise(x,z,92,1551),edge=noise(x,z,26,1507),dry=(patch-.5)*.16*(1-wood)
+ const brightness=.84+.18*n+.11*macro+.09*small+.09*edge
+ return [brightness*mix(mix(.95,1.15,low),.61,wood)*(1+dry),brightness*mix(mix(1.02,.94,low),.82,wood)*(1-dry*.42),brightness*mix(mix(.86,.60,low),.73,wood)*(1-dry*.65)]
 }
+

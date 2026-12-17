@@ -19,10 +19,13 @@ import {footprintArea} from './architecture.ts'
 import {Presentation,visualStyle,type RenderMetrics} from './presentation.ts'
 import {ObstacleIndex,walkStep,findClear,type Obstacle} from './collision.ts'
 import {buildGuide} from './guide.ts'
+import {RouteNetwork,Journey,scenicTours,routeInstruction,pointAlong} from './routes.ts'
+import {RouteArrows} from './route-view.ts'
 import {GuideUI} from './guide-ui.ts'
 import {crossingsFor} from './railway.ts'
 import {RoadNetwork,LocalActivity,driveStep,findVehicleSpawn,vehicleFootprint,actorBlocks,actorOverlap,ACTIVITY_RANGE,type Driving,type Pose,type AgentKind} from './mobility.ts'
 import {LivingActors} from './actors.ts'
+import {FrameBenchmark,type BenchmarkContext} from './benchmark.ts'
 import './style.css'
 
 const el=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
@@ -66,14 +69,50 @@ async function boot(){
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
  const keys=new Set<string>(),pos=new T.Vector3(),places=buildGuide(world),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity
  const lastLightDirection=new T.Vector3(),latitude=world.source.origin[0]
+ const journey=new Journey(new RouteNetwork(world.roads)),arrows=new RouteArrows(),tours=scenicTours(places);scene.add(arrows.mesh)
+ const routeStatus=el('route-status'),routeTitle=el('route-title'),routeTurn=el('route-next-turn'),routeDetail=el('route-detail'),routeNext=el<HTMLButtonElement>('route-next'),routeReplan=el<HTMLButtonElement>('route-replan'),tourSelect=el<HTMLSelectElement>('guide-tour'),tourStart=el<HTMLButtonElement>('guide-tour-start')
+ for(const t of tours){const o=document.createElement('option');o.value=t.id;o.textContent=t.name+' · '+t.stops.length+' stops';tourSelect.add(o)}
+ tourSelect.onchange=()=>{tourStart.disabled=!tourSelect.value}
+ const currentPoint=():Point=>[x,z],metres=(n:number)=>n<1000?Math.round(n)+' m':(n/1000).toFixed(1)+' km'
+ const startJourney=(stops:typeof places,name='')=>{if(!stops.length)return;guide.clearWaypoint();guide.dialog.close();document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;journey.begin(currentPoint(),stops,name);dirty=true}
+ el('guide-route').onclick=()=>{if(guide.selectedPlace)startJourney([guide.selectedPlace])}
+ tourStart.onclick=()=>{const t=tours.find(t=>t.id===tourSelect.value);if(t)startJourney(t.stops,t.name)}
+ el('guide-waypoint').addEventListener('click',()=>{journey.clear();dirty=true})
+ el('route-clear').onclick=()=>{journey.clear();dirty=true;routeStatus.hidden=true}
+ routeNext.onclick=()=>{journey.next(currentPoint());dirty=true}
+ routeReplan.onclick=()=>{journey.replan(currentPoint());dirty=true}
+ const refreshJourney=(viewYaw:number)=>{
+  journey.update(currentPoint(),started&&!photo&&mode!=='aerial'&&!guide.dialog.open)
+  routeStatus.hidden=journey.status==='idle';routeNext.hidden=journey.status!=='arrived';routeReplan.hidden=!['off-route','unavailable'].includes(journey.status)
+  const r=journey.route,p=journey.progress,t=journey.target
+  if(journey.status!=='idle'&&t){routeTitle.textContent=(journey.name?journey.name+' · '+(journey.index+1)+'/'+journey.stops.length+' · ':'')+t.name
+   if(journey.status==='complete'){routeTurn.textContent='Journey complete';routeDetail.textContent='Roadside stops completed; field guide visits are recorded separately.'}
+   else if(journey.status==='arrived'){routeTurn.textContent='Roadside arrival';routeDetail.textContent='Place is '+metres(r?.endGap??0)+' from the road anchor. Explore the final approach yourself.';routeNext.textContent=journey.index+1===journey.stops.length?'Finish':'Next stop'}
+   else if(journey.status==='unavailable'){routeTurn.textContent='No connected road route';routeDetail.textContent='Move nearer a mapped named road, replan, or use a field-guide waypoint.'}
+   else if(journey.status==='off-route'){routeTurn.textContent='Off route · '+metres(p?.distance??0);routeDetail.textContent='Replan from here or return to the highlighted roads.'}
+   else if(r){const progress=p??{along:0,distance:r.startGap,point:r.start,leg:0},info=routeInstruction(r,progress),remaining=metres(Math.max(0,r.length-progress.along)),ahead=pointAlong(r,progress.along+18),heading=Math.atan2(x-ahead[0],z-ahead[1]),angle=Math.atan2(Math.sin(heading-viewYaw),Math.cos(heading-viewYaw)),indicator=Math.abs(angle)>2.35?'↓':angle>.45?'←':angle<-.45?'→':'↑'
+    routeTurn.textContent=indicator+' '+(progress.distance>17?'Approach highlighted road':info.turn+' · '+info.street)+' · '+remaining+' remaining'
+    routeDetail.textContent=(mode==='aerial'?'Aerial overview · ':info.distance>0?metres(info.distance)+' to next instruction · ':'')+'Final approach '+metres(r.endGap)+' not routed'
+   }
+  }
+  if(arrows.update(journey,currentPoint(),g,!photo&&mode!=='aerial'))dirty=true
+  canvas.dataset.routeState=journey.status;canvas.dataset.routeStop=t?.id??'';canvas.dataset.routeLength=String(Math.round(r?.length??0));canvas.dataset.routeLeg=String(journey.index)
+ }
  let hour=18.15,climate={...climates.clear},climateFrom=climate,blend=1,cycle=false,motion=!matchMedia('(prefers-reduced-motion: reduce)').matches,motionTime=0,activityEnabled=!matchMedia('(prefers-reduced-motion: reduce)').matches,activityDirty=true
  let sample=sampleAtmosphere(hour,latitude,climate),atmosphereDirty=true,forceAtmosphere=true,lastAtmosphere=0,lastVisualRender=0,activeLamps=0
  const panel=el('environment-panel'),environmentButton=el<HTMLButtonElement>('environment'),clock=el<HTMLInputElement>('clock'),clockLabel=el('clock-label'),weatherSelect=el<HTMLSelectElement>('weather'),motionToggle=el<HTMLInputElement>('motion'),cycleToggle=el<HTMLInputElement>('cycle'),soundButton=el<HTMLButtonElement>('sound'),activityToggle=el<HTMLInputElement>('activity'),driveButton=el<HTMLButtonElement>('drive')
+ const benchmark=new FrameBenchmark(),benchmarkButton=el<HTMLButtonElement>('benchmark-start'),benchmarkSave=el<HTMLButtonElement>('benchmark-save'),benchmarkStatus=el('benchmark-status')
+ const benchmarkContext=():BenchmarkContext=>{const stats=streamer.stats(),r=(n:number)=>Math.round(n*10000)/10000;return {quality,style,mode,x:r(x),z:r(z),altitude:mode==='aerial'?r(flyY):1.72,yaw:r(yaw),pitch:r(pitch),hour:r(hour),weather,activity:activityEnabled,motion,cycle,viewport:[innerWidth,innerHeight],pixelRatio:renderer.getPixelRatio(),near:stats.near,mid:stats.mid,far:stats.far,loaded:stats.loaded,wanted:stats.wanted,pending:stats.pending,errors:stats.errors,route:journey.status+':'+(journey.target?.id??'')}}
+ const refreshBenchmark=()=>{benchmarkButton.textContent=benchmark.running?'Cancel benchmark':'Run benchmark';benchmarkSave.disabled=!benchmark.result;benchmarkStatus.textContent=benchmark.message;canvas.dataset.benchmarkState=benchmark.running?'running':benchmark.result?'done':'idle';canvas.dataset.benchmarkSamples=String(benchmark.count)}
+ benchmarkButton.onclick=()=>{if(benchmark.running)benchmark.cancel();else if(!ready||blend<1||photo||mode==='drive'){benchmarkStatus.textContent='Use a settled street or aerial view outside Photo mode.';return}else{keys.clear();document.exitPointerLock?.();benchmark.begin(benchmarkContext(),performance.now());dirty=true}refreshBenchmark()}
+ benchmarkSave.onclick=()=>{if(!benchmark.result)return;const u=URL.createObjectURL(new Blob([JSON.stringify(benchmark.result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='amherst-render-benchmark.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&benchmark.running){benchmark.cancel('Page hidden. Run again.');refreshBenchmark()}})
+ refreshBenchmark()
  const refreshControls=()=>{environmentButton.textContent=`Atmosphere · ${formatHour(hour)}`;environmentButton.title=`Simulated ${formatHour(hour)} · ${weatherNames[weather]}`;clockLabel.textContent=formatHour(hour);clock.value=String(hour);weatherSelect.value=weather;motionToggle.checked=motion;cycleToggle.checked=cycle;activityToggle.checked=activityEnabled}
  const changeTime=(value:number)=>{hour=Math.max(0,Math.min(23.999,value));forceAtmosphere=true;atmosphereDirty=true;refreshControls()}
  const reset=()=>{playerCar=null;activity.clear();parkActivity.clear();activityDirty=true;x=world.spawn[0];z=world.spawn[1];yaw=2.16;pitch=-.02;followY=g(x,z)+1.7;flyY=260}
  const syncFog=()=>{forceAtmosphere=true;atmosphereDirty=true}
- const showEnvironment=(visible:boolean)=>{panel.hidden=!visible;environmentButton.setAttribute('aria-expanded',String(visible));if(visible){document.exitPointerLock?.();keys.clear()}}
+ const showEnvironment=(visible:boolean)=>{if(!visible&&benchmark.running){benchmark.cancel();refreshBenchmark()}panel.hidden=!visible;environmentButton.setAttribute('aria-expanded',String(visible));if(visible){document.exitPointerLock?.();keys.clear()}}
  environmentButton.onclick=()=>showEnvironment(panel.hidden)
  el('environment-close').onclick=()=>showEnvironment(false)
  clock.oninput=()=>{cycle=false;changeTime(Number(clock.value))}
@@ -184,10 +223,10 @@ async function boot(){
  const photoTools=el('photo-tools'),photoFov=el<HTMLInputElement>('photo-fov'),photoStatus=el('photo-status')
  const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
  const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}
- const closePhoto=()=>{if(!photo)return;photo=null;keys.clear();document.body.classList.remove('photo-mode','photo-hidden');photoTools.hidden=true;rig.reset();forceAtmosphere=true;el('photo-open').focus()}
+ const closePhoto=()=>{if(!photo)return;photo=null;arrows.mesh.visible=true;keys.clear();document.body.classList.remove('photo-mode','photo-hidden');photoTools.hidden=true;rig.reset();forceAtmosphere=true;el('photo-open').focus()}
  const openPhoto=()=>{if(photo){closePhoto();return}if(!ready||!panel.hidden||credits.open||guide.dialog.open)return
   const f:CameraFrame={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov}
-  photo=new PhotoCamera(f);started=true;intro.hidden=true;mini.hidden=false;document.exitPointerLock?.();keys.clear();document.body.classList.add('photo-mode');photoTools.hidden=false;photoStatus.textContent='Simulation paused. Compose your view.';syncLens();forceAtmosphere=true;el('photo-close').focus()
+  photo=new PhotoCamera(f);arrows.mesh.visible=false;started=true;intro.hidden=true;mini.hidden=false;document.exitPointerLock?.();keys.clear();document.body.classList.add('photo-mode');photoTools.hidden=false;photoStatus.textContent='Simulation paused. Compose your view.';syncLens();forceAtmosphere=true;el('photo-close').focus()
  }
  const requestCapture=()=>{if(photo&&!capturePending){capturePending=true;photoStatus.textContent='Saving PNG…'}}
  el('photo-open').onclick=openPhoto;el('photo-close').onclick=closePhoto;el('photo-hide').onclick=hidePhotoTools
@@ -243,11 +282,11 @@ async function boot(){
  const resize=()=>{dirty=true;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  window.addEventListener('resize',resize);resize();syncFog()
  function frame(now:number){const elapsed=Math.min(.25,Math.max(0,(now-previous)/1000)),dt=Math.min(.05,elapsed);previous=now
- const active=started&&!photo&&!credits.open&&!guide.dialog.open&&!document.hidden
+ const active=started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&!document.hidden
  if(active&&motion)motionTime+=elapsed
  if(active&&cycle){hour=advanceHour(hour,elapsed);atmosphereDirty=true}
- if(blend<1&&!photo){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
- if(started&&!photo&&!credits.open&&!guide.dialog.open&&panel.hidden){
+ if(blend<1&&!photo&&!benchmark.running){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
+ if(started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&panel.hidden){
   const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
   if(mode==='drive'&&playerCar){
    const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
@@ -275,10 +314,10 @@ async function boot(){
  camera.position.copy(pos);camera.rotation.set(viewPitch,viewYaw,0,'YXZ');sky.position.copy(camera.position)
  if(streamer.update(x,z,mode==='aerial'?flyY:0,mode==='aerial'?'aerial':'walk',now)){dirty=true;sun.shadow.needsUpdate=true;streetlights.refresh()}
  const activityVisible=activityEnabled&&(mode!=='aerial'||flyY<160)
- if(!photo)activityDirty=activity.update(dt,{x,z,yaw},activityVisible,active&&panel.hidden,actorClear,mode==='drive'?1.5:.35)||activityDirty
+ if(!photo&&!benchmark.running)activityDirty=activity.update(dt,{x,z,yaw},activityVisible,active&&panel.hidden,actorClear,mode==='drive'?1.5:.35)||activityDirty
 
  const stats=streamer.stats()
- if(!photo)activityDirty=parkActivity.update(dt,{x,z,yaw},activityVisible&&stats.nearReady===stats.nearWanted&&stats.nearReady>0,active&&panel.hidden&&(mode!=='aerial'||flyY<160),p=>!staticBlocked(p.x,p.z,.3)&&!activity.blocked(p.x,p.z,.35)&&(!playerCar||!actorOverlap(p,'person',playerCar,'car',.2)),mode==='drive'?1.5:.35)||activityDirty
+ if(!photo&&!benchmark.running)activityDirty=parkActivity.update(dt,{x,z,yaw},activityVisible&&stats.nearReady===stats.nearWanted&&stats.nearReady>0,active&&panel.hidden&&(mode!=='aerial'||flyY<160),p=>!staticBlocked(p.x,p.z,.3)&&!activity.blocked(p.x,p.z,.35)&&(!playerCar||!actorOverlap(p,'person',playerCar,'car',.2)),mode==='drive'?1.5:.35)||activityDirty
  if(!ready&&(stats.nearReady===stats.nearWanted&&stats.nearReady>0||now-bootTime>12000)){ready=true;loading.hidden=true;intro.hidden=false;mini.hidden=false}
  if(!ready)el('loadtext').textContent=`Streaming nearby streets · ${stats.nearReady}/${stats.nearWanted} detailed sectors${stats.errors?' · retrying':''}`
  if(forceAtmosphere||(atmosphereDirty&&now-lastAtmosphere>=67)){sample=sampleAtmosphere(hour,latitude,climate);applyAtmosphere(sample,sky,sun,moon,ambient,scene,materials,flyY,mode==='aerial');lastAtmosphere=now;atmosphereDirty=false;forceAtmosphere=false;dirty=true}
@@ -287,11 +326,14 @@ async function boot(){
  const sunShadows=sample.intensity>.18
  if(sun.castShadow!==sunShadows){sun.castShadow=sunShadows;dirty=true}
  if(Math.hypot(x-lastShadowX,z-lastShadowZ)>12||!Number.isFinite(lastShadowX)||lastLightDirection.distanceToSquared(sample.lightDirection)>.0004){sun.target.position.set(x,g(x,z),z);sun.position.copy(sun.target.position).addScaledVector(sample.lightDirection,188);sun.target.updateMatrixWorld();lastLightDirection.copy(sample.lightDirection);lastShadowX=x;lastShadowZ=z;sun.shadow.needsUpdate=sunShadows;dirty=true}
- if(capturePending||dirty||(activityDirty&&now-lastVisualRender>=66)||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-viewYaw)>.00001||Math.abs(renderedPitch-viewPitch)>.00001){living.update([...activity.agents,...parkActivity.walkers],playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<ACTIVITY_RANGE+35&&(mode!=='aerial'||flyY<160)?playerCar:null,sample.night,activityVisible);activityDirty=false;metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=viewYaw;renderedPitch=viewPitch;dirty=false;frameCount++;lastVisualRender=now
+ if(benchmark.running||capturePending||dirty||(activityDirty&&now-lastVisualRender>=66)||(active&&motion&&now-lastVisualRender>=83)||lastRendered.distanceToSquared(pos)>.000001||Math.abs(renderedYaw-viewYaw)>.00001||Math.abs(renderedPitch-viewPitch)>.00001){living.update([...activity.agents,...parkActivity.walkers],playerCar&&Math.hypot(playerCar.x-x,playerCar.z-z)<ACTIVITY_RANGE+35&&(mode!=='aerial'||flyY<160)?playerCar:null,sample.night,activityVisible);activityDirty=false;metrics=presentation.render(scene,camera,style);canvas.dataset.visualStyle=style;canvas.dataset.renderWidth=String(metrics.width);canvas.dataset.renderHeight=String(metrics.height);canvas.dataset.postprocess=String(metrics.postprocess);canvas.dataset.hdr=String(metrics.hdr);canvas.dataset.samples=String(metrics.samples);lastRendered.copy(pos);renderedYaw=viewYaw;renderedPitch=viewPitch;dirty=false;frameCount++;lastVisualRender=now
+  if(benchmark.running){if(photo||blend<1||panel.hidden||credits.open||guide.dialog.open)benchmark.cancel('View changed. Run again.');else benchmark.record(now,benchmarkContext(),metrics);refreshBenchmark()}
   if(capturePending){capturePending=false;canvas.toBlob(blob=>{if(!blob){photoStatus.textContent='Unable to save image.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='amherst-run-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);captureCount++;photoStatus.textContent='PNG exported without interface.'},'image/png')}
  }
  if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();const engines:EngineSource[]=activity.agents.filter(a=>a.kind==='car').map(a=>({id:a.id,x:a.pose.x,z:a.pose.z,speed:a.speed}));if(mode==='drive'&&playerCar)engines.push({id:-1,x:playerCar.x,z:playerCar.z,speed:playerCar.speed,load:Number(keys.has('KeyW')||keys.has('ArrowUp')),player:true})
  audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
+ if(!benchmark.running)refreshJourney(viewYaw);const route=journey.route
+ if(route&&journey.status!=='complete'){ctx.save();ctx.strokeStyle='#e6b861';ctx.lineWidth=region?2.3:3;ctx.lineJoin='round';ctx.beginPath();route.points.forEach((p,i)=>i?ctx.lineTo(mx(p[0]),mz(p[1])):ctx.moveTo(mx(p[0]),mz(p[1])));ctx.stroke();ctx.fillStyle='#f4d38a';ctx.beginPath();ctx.arc(mx(route.end[0]),mz(route.end[1]),4,0,Math.PI*2);ctx.fill();ctx.restore()}
  if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.save();ctx.translate(mx(x),mz(z));ctx.rotate(-yaw);ctx.fillStyle='#f4c76c';ctx.strokeStyle='#24372d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
  el('coords').textContent=Math.round(Math.abs(x))+' m '+(x<0?'W':'E')+' · '+Math.round(Math.abs(z))+' m '+(z<0?'N':'S');let name=roadIndex.nearest(x,z)||(Math.hypot(x,z)<1400?'Amherst':'Amherst surroundings');for(const [label,p] of destinations)if(Math.hypot(x-p[0],z-p[1])<260)name=label;if(Math.hypot(x,z)<34)name='Victoria Square';if(guide.near&&Math.hypot(x-guide.near.point[0],z-guide.near.point[1])<25)name=guide.near.name;el('place').textContent=name;if(df){const d=districtAt(df,x,z);el('district-label').textContent=districtDefinition(d).label+' · inferred';canvas.dataset.district=d}el('altitude').textContent=' · '+g(x,z).toFixed(1)+' m elevation';canvas.dataset.frames=String(frameCount);canvas.dataset.position=x.toFixed(2)+','+z.toFixed(2)
@@ -303,3 +345,4 @@ async function boot(){
  requestAnimationFrame(frame)
 }
 boot().catch(e=>{console.error(e);el('loadtext').textContent='Unable to load 3D scene. Use a WebGL 2 capable desktop browser. '+String(e);})
+

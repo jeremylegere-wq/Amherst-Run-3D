@@ -1,10 +1,15 @@
 # Amherst Run 3D
 
-**Milestone 14 — Townscape visual fidelity (v0.14.0)**
+**Milestone 16 — Connected exploration (v0.16.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
+
+Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of three curated scenic journeys. Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
+
+Street-scale atmosphere is also restored: original asphalt grain, lane tint and illustrative repairs, concrete slab joints and curbs, continuous terrain variation, rural verge dressing and a fixed-view frame benchmark with JSON export. See [STREET_ATMOSPHERE.md](STREET_ATMOSPHERE.md).
+
 
 241 inferred residential roof volumes stay within the previous height envelope. Aligned shingle, metal and membrane roofing, roof coping and optional small equipment, original storefront awnings and glazing, and multi-bay industrial walls improve ordinary architectural character. Choose a new architecture study in Travel and use Photo mode’s **Roof view** for an elevated inspection. Existing source geometry and guide progress remain unchanged. See [TOWNSCAPE_VISUAL_FIDELITY.md](TOWNSCAPE_VISUAL_FIDELITY.md).
 
@@ -167,7 +172,7 @@ The regional scene covers a 17.675 × 14.025 km survey rectangle (~247.89 km²),
 - Static viewpoints render on demand; active movement and changes in light or weather trigger new frames.
 - Instance-batched façade windows, trims, doors, trees and props.
 - Collision against building footprints, movement bounds, off-road water, streamed tree trunks, selected street furniture and the Victoria Square memorial; substep walking with axis sliding.
-- Field guide, source-name plaques, inferred raised pedestrian surfaces, 11 mapped road–rail intersection details, dedicated travel viewpoints and straight-line waypoints. See [EXPLORATION.md](EXPLORATION.md).
+- Field guide, source-name plaques, inferred raised pedestrian surfaces, 11 mapped road–rail intersection details, dedicated travel viewpoints, straight-line waypoints, road-centreline routes and scenic journeys. See [EXPLORATION.md](EXPLORATION.md).
 - A bounded illustrative local population of up to 14 cars and 20 walkers, right-hand road-line following, fixed-capacity original instanced models, a controllable third-person exploration car and safe walking/driving transitions. See [LIVING_AMHERST.md](LIVING_AMHERST.md).
 - Three terrain-aware driving cameras, simplified weather-sensitive handling, mapped endpoint junction connectors, bounded listener-relative audio, clean photo-mode exports and original low-poly land-side reeds generated beside mapped water outlines. See [IMMERSION.md](IMMERSION.md).
 - A deterministic, offline data exporter for regenerating an editable district from the original project.
@@ -247,7 +252,9 @@ The first build fetches and caches them, subsequent builds use the verified loca
 12. **M12: Exploration polish and performance** — implemented v0.12.0. Distinct facade finishes, new window patterns, textured foliage, path-based park visitors, three rendering quality presets, reduced intermediate-tier geometry and bounded decoded sector reuse. See [POLISH_AND_PERFORMANCE.md](POLISH_AND_PERFORMANCE.md).
 13. **M13: District character and exploration depth** — implemented v0.13.0. Seven inferred character types, seamless terrain material tints, six discoverable district trail stops, map overlay, original frontage details and guide filtering. See [DISTRICT_CHARACTER.md](DISTRICT_CHARACTER.md).
 14. **M14: Townscape coherence** — implemented v0.14.0. 241 compact interpreted residential roofs, three roof material families, storefront awnings and glazing, industrial multi-bay fronts, three architecture studies, and elevated photo framing. See [TOWNSCAPE_VISUAL_FIDELITY.md](TOWNSCAPE_VISUAL_FIDELITY.md).
-15. **M15: Street-scale atmosphere** — refine pavement and grounds, foliage and small-scale environmental details; provide repeatable performance measurements on real hardware where available.
+15. **M15: Street-scale atmosphere** — restored as part of v0.16.0. Asphalt grain, lane tint, illustrative wear, pavement joints and curbs, rural verge dressing and a fixed-view rendering benchmark. See [STREET_ATMOSPHERE.md](STREET_ATMOSPHERE.md).
+16. **M16: Connected exploration** — implemented v0.16.0. Source-road graph, route overlays, ground arrows, three curated journeys, off-route replanning and roadside arrival. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
+17. **M17: Environmental detail and ambience** — improve original vegetation, lighting and street-level texture realism, with further optimization.
 12. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
@@ -277,3 +284,4 @@ Geodata from the Amherst Run project (pinned commit above), itself derived from:
 - Elevation elsewhere in upstream: Terrain Tiles / Mapzen, NRCan CDEM and SRTM.
 
 See DATA_CREDITS.md for the attribution and source links, and HERITAGE_REFERENCES.md for the qualitative architectural references and modeling limitations. Upstream project's MIT notice is retained in UPSTREAM_LICENSE.txt. No Tokyo Platform code, models, art, audio or textures are copied. New project source is provided under the repository's MIT licence; the geographic data and third-party dependencies retain their respective licences.
+

@@ -30,6 +30,8 @@ export class GuideUI {
   byId('guide-discover').onclick=()=>{if(this.select&&this.walking&&Math.hypot(this.position[0]-this.select.point[0],this.position[1]-this.select.point[1])<=discoveryRadius){this.discover(this.select);if(this.filter.value==='unvisited')this.filter.value=this.select.trail?'district':'all';this.render()}}
   byId('waypoint-clear').onclick=()=>{this.target=undefined;this.updateMarker()}
  }
+ clearWaypoint(){this.target=undefined;this.updateMarker()}
+ get selectedPlace(){return this.select}
  get waypoint(){return this.target}
  get count(){return this.visited.size}
  get near(){return this.nearest}
@@ -72,3 +74,4 @@ export class GuideUI {
   this.updateMarker()
  }
 }
+

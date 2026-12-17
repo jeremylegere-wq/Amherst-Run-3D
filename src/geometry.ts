@@ -18,11 +18,13 @@ import {buildPlaceLabels} from './place-labels.ts'
 import {buildPublicSpaces} from './public-spaces.ts'
 import {buildRoadMarks} from './road-marks.ts'
 import {buildVerge} from './verge-landscape.ts'
+import {roadSurface,pavementTint,sidewalkUV,planStreetWear,streetWearTriangles} from './street-surfaces.ts'
 type V=[number,number,number]
 class Batch {
  p:number[]=[];uv:number[]=[];colors:number[]=[]
  tri(a:V,b:V,c:V,uv:Point[],col:T.Color){for(const [i,v] of [a,b,c].entries()){this.p.push(...v);this.uv.push(...uv[i]);this.colors.push(col.r,col.g,col.b)}}
  quad(a:V,b:V,c:V,d:V,uv:Point[],col:T.Color){this.tri(a,b,c,[uv[0],uv[1],uv[2]],col);this.tri(a,c,d,[uv[0],uv[2],uv[3]],col)}
+ shaded(v:V[],uv:Point[],colors:[number,number,number][]){for(const i of [0,1,2,0,2,3]){this.p.push(...v[i]);this.uv.push(...uv[i]);this.colors.push(...colors[i])}}
  mesh(mat:T.Material){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3));g.computeVertexNormals();g.computeBoundingSphere();const m=new T.Mesh(g,mat);m.receiveShadow=true;m.castShadow=true;return m}
 }
 type Inst={p:V;s:V;ry?:number;q?:T.Quaternion;color?:T.Color}
@@ -45,7 +47,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  plane.setAttribute('color',new T.Float32BufferAttribute(terrainColors,3))
  if(!local?.cellBounds)plane.computeVertexNormals();const terrain=new T.Mesh(plane,materials.grass);terrain.name="terrain";terrain.receiveShadow=true;layer.add(terrain)
  }
- const batches={asphalt:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),stucco:new Batch(),metalSiding:new Batch(),roof:new Batch(),roofMetal:new Batch(),roofMembrane:new Batch(),displayGlass:new Batch(),glass:new Batch(),litGlass:new Batch(),door:new Batch()}
+ const batches={asphalt:new Batch(),sidewalk:new Batch(),curb:new Batch(),streetWear:new Batch(),concrete:new Batch(),gravel:new Batch(),park:new Batch(),water:new Batch(),yellow:new Batch(),white:new Batch(),rail:new Batch(),sandstone:new Batch(),brick:new Batch(),siding:new Batch(),stucco:new Batch(),metalSiding:new Batch(),roof:new Batch(),roofMetal:new Batch(),roofMembrane:new Batch(),displayGlass:new Batch(),glass:new Batch(),litGlass:new Batch(),door:new Batch()}
  function surface(batch:Batch,p:Point[],offset:number,scale=4){
   function triangle(a:Point,b:Point,c:Point,depth=0){if(local?.cellBounds&&depth<7){const lengths=[Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-c[0],b[1]-c[1]),Math.hypot(c[0]-a[0],c[1]-a[1])],i=lengths.indexOf(Math.max(...lengths));if(lengths[i]>18){const u=[a,b,c][i],v=[a,b,c][(i+1)%3],w=[a,b,c][(i+2)%3],m:Point=[(u[0]+v[0])/2,(u[1]+v[1])/2];triangle(u,m,w,depth+1);triangle(m,v,w,depth+1);return}}
    const v=[a,b,c].map(p=>[p[0],g(...p)+offset,p[1]] as V);batch.tri(v[0],v[1],v[2],v.map(p=>flatUV(p,scale)),white)}
@@ -55,8 +57,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(const p of (local?.water??w.water))surface(batches.water,p.points,.12)}
  const lamps:Inst[]=[],lampHeads:Inst[]=[]
  // Segment strips are subdivided enough to follow the ground. Circle caps fill junction seams.
- function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,2.8);let last:V[]|null=null
- for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];batch.quad(v[0],v[1],v[2],v[3],v.map(p=>flatUV(p,3)),white)}last=row}}
+ function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,2.8);let last:V[]|null=null
+ for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];batch.quad(v[0],v[1],v[2],v[3],v.map(uvFn),white)}last=row}}
  function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});batch.tri(a,verts[0],verts[1],[a,...verts].map(p=>flatUV(p)),white)}}
  if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
@@ -67,12 +69,16 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    for(let k=1;k<sections.length;k++)for(const side of [-1,1]){
     const p=sections[k-1],q=sections[k],offset=side*(width/2+.75),mid:Point=[(p[0]+q[0])/2,(p[1]+q[1])/2]
     const clear=[p,mid,q].every(pt=>roadIndex.clearance(pt[0]-tz*side*(width/2+.13),pt[1]+tx*side*(width/2+.13),6)>.035&&!index.blocked(pt[0]-tz*offset,pt[1]+tx*offset,.35)&&railClear(crossings,pt[0]-tz*offset,pt[1]+tx*offset,2.1))
-    if(clear){strip(batches.concrete,p,q,1.5,.28,offset);if(lod==='near')strip(batches.concrete,p,q,.16,.32,side*(width/2+.12))}
+    if(clear){const uv=(v:V)=>sidewalkUV(v,tx,tz);strip(batches.sidewalk,p,q,1.5,.28,offset,uv);if(lod==='near'){
+     strip(batches.curb,p,q,.16,.32,side*(width/2+.12),uv)
+     const edge=side*(width/2+.04),v=[p,q].map(a=>{const x=a[0]-tz*edge,z=a[1]+tx*edge;return [x,g(x,z)+.32,z] as V}),bottom=v.map(a=>[a[0],a[1]-.075,a[2]] as V);batches.curb.quad(bottom[0],bottom[1],v[1],v[0],[uv(bottom[0]),uv(bottom[1]),uv(v[1]),uv(v[0])],white)
+    }}
    }
   }else if(!regional){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
  }
  if(regional&&road.type!=='lane'&&road.surface!=='gravel'){strip(batches.gravel,a,b,width+1.15,.13)}
- strip(as,a,b,width,.25);disk(as,a,width/2,.25)
+ if(regional&&as===batches.asphalt){const surface=roadSurface(a,b,width,lod,g);if(surface){const {rows,bands}=surface;for(let k=1;k<rows.length;k++)for(let j=1;j<bands.length;j++){const v=[rows[k-1][j-1],rows[k-1][j],rows[k][j],rows[k][j-1]];as.shaded(v,v.map(p=>flatUV(p)),v.map((p,i)=>pavementTint(p[0],p[2],lod==='far'?0:bands[i===0||i===3?j-1:j]/width)))}}}
+ else strip(as,a,b,width,.25);disk(as,a,width/2,.25)
  if(regional&&isMain&&road.surface!=='gravel'){
   const ux=(b[0]-a[0])/d,uz=(b[1]-a[1])/d,sections=crossings.some(c=>distSegment(c.x,c.z,a,b)<35)?subdivide(a,b,1.8):[a,b]
   for(let k=1;k<sections.length;k++)for(const offset of [width/2-.28,-width/2+.28]){const p=sections[k-1],q=sections[k]
@@ -82,6 +88,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
+ if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
  const canopyMesh=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
@@ -222,7 +229,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(profile&&front>=0)heritage.roof(b,base,top,front,lod==='near')
  else if(b.tower||b.steeple==='twin'||b.steeple==='turret'){const count=b.steeple==='twin'?2:1;for(let n=0;n<count;n++){const x=mid[0]+(n-(count-1)/2)*5,z=mid[1],h=b.tower?8:6;towers.push({p:[x,top+h/2,z],s:[3.8,h,3.8],color:col});towerRoofs.push({p:[x,top+h+1.9,z],s:[2.8,3.8,2.8],color:roofColor});if(b.tower){clockFaces.push({p:[x,top+h-1.25,z+1.94],s:[1.2,1.2,.06],color:new T.Color(0xe5d9b4)})}}}
  }
- for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]??(kind.startsWith('roof')?materials.roof:kind==='displayGlass'?materials.glass:materials.siding));mesh.name=kind==='glass'||kind==='displayGlass'||kind==='litGlass'||kind==='door'?'mid-facade-'+kind:'surface-'+kind;mesh.castShadow=lod==='near'&&['sandstone','brick','siding','stucco','metalSiding','roof','roofMetal','roofMembrane'].includes(kind);layer.add(mesh)}
+ for(const [kind,b] of Object.entries(batches)){if(!b.p.length)continue;const mesh=b.mesh(materials[kind as keyof typeof materials]??(kind==='sidewalk'||kind==='curb'?materials.concrete:kind==='streetWear'?materials.asphalt:kind.startsWith('roof')?materials.roof:kind==='displayGlass'?materials.glass:materials.siding));mesh.name=kind==='glass'||kind==='displayGlass'||kind==='litGlass'||kind==='door'?'mid-facade-'+kind:'surface-'+kind;mesh.castShadow=lod==='near'&&['sandstone','brick','siding','stucco','metalSiding','roof','roofMetal','roofMembrane'].includes(kind);layer.add(mesh)}
  const box=new T.BoxGeometry(1,1,1),column=new T.CylinderGeometry(1,1,1,7)
  const add=(geom:T.BufferGeometry,mat:T.Material,items:Inst[],shadow=lod==='near')=>{if(items.length)layer.add(instances(geom,mat,items,shadow))}
  const plain=new T.MeshStandardMaterial({roughness:.9})
@@ -295,7 +302,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
   const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
   const front=buildFrontages(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[],...marks.userData.obstacles??[]])
-  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[]]))
+  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]))
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
  }
@@ -319,4 +326,5 @@ export function disposeTile(layer:T.Group,materials:Materials){
  layer.traverse(obj=>{if(!(obj instanceof T.Mesh)&&!(obj instanceof T.LineSegments))return;geometries.add(obj.geometry);for(const mat of Array.isArray(obj.material)?obj.material:[obj.material])if(!shared.has(mat))local.add(mat);if(obj instanceof T.InstancedMesh)obj.dispose()})
  layer.removeFromParent();for(const g of geometries)g.dispose();for(const mat of local){if(mat.userData.tileTexture instanceof T.Texture)mat.userData.tileTexture.dispose();mat.dispose()};layer.clear()
 }
+
 

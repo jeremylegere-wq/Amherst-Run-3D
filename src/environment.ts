@@ -70,7 +70,7 @@ export function applyAtmosphere(s:AtmosphereSample,sky:ReturnType<typeof createS
  const f=fogRange(s.climate,altitude,aerial)
  if(scene.fog instanceof T.Fog){scene.fog.color.copy(s.fog);scene.fog.near=f.near;scene.fog.far=f.far}else scene.fog=new T.Fog(s.fog,f.near,f.far)
  materials.lamp.emissiveIntensity=s.night*2.4;materials.litGlass.emissiveIntensity=s.night*.95
- const wet=s.climate.wet;materials.asphalt.color.setHex(0x666567).lerp(new T.Color(0x363a40),wet);materials.asphalt.roughness=1-wet*.71;materials.concrete.roughness=1-wet*.5;materials.roof.roughness=1-wet*.44
+ const wet=s.climate.wet;materials.asphalt.color.setHex(0x666567).lerp(new T.Color(0x363a40),wet);materials.asphalt.roughness=1-wet*.71;materials.concrete.roughness=1-wet*.5;if(materials.sidewalk){materials.sidewalk.color.setHex(0xc4bfb0).lerp(new T.Color(0x8a8b84),wet*.68);materials.sidewalk.roughness=1-wet*.54}if(materials.curb)materials.curb.roughness=1-wet*.42;if(materials.streetWear){materials.streetWear.color.setHex(0xffffff).lerp(new T.Color(0x8c9295),wet*.75);materials.streetWear.roughness=.96-wet*.54}materials.roof.roughness=1-wet*.44
  materials.foliage.userData.windStrength.value=s.climate.wind
 }
 export function animateEnvironment(s:AtmosphereSample,time:number,sky:ReturnType<typeof createSky>,rain:ReturnType<typeof createRain>,materials:Materials,position:T.Vector3,aerial:boolean){
@@ -78,3 +78,4 @@ export function animateEnvironment(s:AtmosphereSample,time:number,sky:ReturnType
  rain.visible=s.climate.rain>.015&&!aerial;rain.position.copy(position);rain.material.uniforms.time.value=time;rain.material.uniforms.wind.value=s.climate.wind;rain.material.uniforms.strength.value=s.climate.rain
  if(materials.water.normalMap){materials.water.normalMap.offset.set((time*.009)%1,(time*.006)%1)}
 }
+
