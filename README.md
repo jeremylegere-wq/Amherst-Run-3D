@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 Local street activity now follows smoothly blended inferred district character, simulated hour and rain. Commercial streets are busier during the day; residential areas quieten at night; rural routes remain sparse. Four original vehicle silhouettes and four pedestrian roles add visual and behavioural variety. A bounded, deterministic parking layer uses mapped parking polygons, with no claim of real stall layouts or occupancy. Select **Local life · Parking study · Laplanche St** in Travel to inspect nearby parked cars and traffic, then compare Noon and Night in Atmosphere. The activity counter distinguishes moving vehicles, parked cars and people. See [LOCAL_LIFE.md](LOCAL_LIFE.md).
 
+Actual v0.18.0 WebGL photo-mode captures:
+
+![Inferred parked vehicles on a mapped lot beside Laplanche Street](docs/m18-parking.jpg)
+
+[The same location at night](docs/m18-night.jpg)
+
 Four original inferred tree forms retain the mapped LiDAR locations and heights. Near trees now have tapered branch structures, irregular textured crowns and fine leaf silhouettes, with more economical silhouettes in the distance. Deterministic fern and sedge clusters bring detail to woodland edges and rural verges. Refined sky and daylight tones, local root contact shading and an adaptive sun-shadow frustum improve the landscape without changing the geographic snapshot. See [ENVIRONMENT_DETAIL.md](ENVIRONMENT_DETAIL.md).
 
 Actual v0.17.0 WebGL photo-mode captures:

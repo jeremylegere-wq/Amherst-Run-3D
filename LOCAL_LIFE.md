@@ -33,6 +33,6 @@ Use **Travel → Local life · Parking study · Laplanche St**, then **Atmospher
 
 ## Validation
 
-Five new automated tests exercise time, weather, district blending and midnight wrap; deterministic role mix and gradually retiring actors; all candidate parking bounds, clearance and occupancy distribution; runtime parking capacity, player clearance and eviction; and full simultaneous actor rendering capacity. Existing route, map, environment and world tests remain unchanged. Physical GPU performance and actual local traffic realism remain unmeasured.
+Five new automated tests exercise time, weather, district blending and midnight wrap; deterministic role mix and gradually retiring actors; all candidate parking bounds, clearance and occupancy distribution; runtime parking capacity, player clearance and eviction; and full simultaneous actor rendering capacity. All 98 automated tests and the TypeScript production build passed. An actual software-WebGL browser smoke test visited the Laplanche Street parking study, confirmed 12 admitted local parked cars, checked noon/night targets and industrial/woodland profiles, captured photos while actors remained frozen, disabled local activity, and navigated a source-road route to the County Museum. Physical GPU performance and actual local traffic realism remain unmeasured.
 
 Next milestone: world presentation and local material craft.
