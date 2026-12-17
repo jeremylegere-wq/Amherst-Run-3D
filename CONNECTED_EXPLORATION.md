@@ -29,6 +29,8 @@ Routes are for the simulated world only. They do not encode one-way restrictions
 
 Four new tests cover partial-edge routing and turn orientation, bridge/grade separation and small source gaps, off-route recovery/arrival/advance, and all 16 stops across the actual pinned Amherst dataset. Every actual ordinary path leg is checked against the same source line segment. The source network for this snapshot has 4,141 nodes and 4,347 graph edges. A full typecheck and Vite production build succeeds. The full suite passes 88 tests, including five restored street-atmosphere tests. The existing bundle-size advisory remains.
 
+Headless Chromium/SwiftShader smoke testing passed: a 1,008 m route to the County Museum, map toggle and aerial overview, clearing a route, starting the Historic Streets journey, roadside arrival at Victoria Square and advance to the Court House, independent straight-line waypoint controls, clean scene PNG export, and benchmark start/cancel. No page or console errors. [Route capture](docs/m16-route.jpg) · [Scenic journey selector](docs/m16-tour.jpg) · [Street surfaces](docs/m16-street.jpg). Physical hardware GPU timing is not claimed.
+
 ## Next development
 
 M17: improved world ambience and richer original vegetation/lighting; further optimization and more realistic street-scale details where the source data supports them.

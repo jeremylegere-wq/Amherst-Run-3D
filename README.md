@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of three curated scenic journeys. Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
 
+Actual v0.16.0 browser captures:
+
+![Source-road route to the County Museum](docs/m16-route.jpg)
+
+[Scenic journey selection](docs/m16-tour.jpg) · [Restored pavement and street surfaces](docs/m16-street.jpg)
+
 Street-scale atmosphere is also restored: original asphalt grain, lane tint and illustrative repairs, concrete slab joints and curbs, continuous terrain variation, rural verge dressing and a fixed-view frame benchmark with JSON export. See [STREET_ATMOSPHERE.md](STREET_ATMOSPHERE.md).
 
 
