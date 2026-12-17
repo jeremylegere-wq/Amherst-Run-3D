@@ -17,7 +17,7 @@ import {buildStreetscape} from './streetscape.ts'
 import {buildCrossings,crossingsFor,railClear} from './railway.ts'
 import type {Obstacle} from './collision.ts'
 import {buildShoreline} from './shoreline.ts'
-import {buildPlaceLabels} from './place-labels.ts'
+import {buildPlaceLabels,planPlaceLabels} from './place-labels.ts'
 import {buildPublicSpaces} from './public-spaces.ts'
 import {buildRoadMarks} from './road-marks.ts'
 import {buildVerge} from './verge-landscape.ts'
@@ -94,6 +94,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){strip(batches.gravel,line[i],line[i+1],3.4,.095);strip(batches.rail,line[i],line[i+1],.09,.19,.74);strip(batches.rail,line[i],line[i+1],.09,.19,-.74)}}
  if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
+ const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
  const canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
@@ -133,7 +134,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   const openings=regional&&frontWall&&materials.shopWindow?shopOpenings(arch,len,floor,frontWall,townOpenings):townOpenings
   const storefront=regional&&frontWall&&materials.shopWindow?shopPlan(b,arch,len,floor,openings,lod):null
   if(storefront){
-   for(const panel of storefront.panels){const {u,y,w,h,d}=panel,coords=[at(u-w/2,y-h/2,d),at(u+w/2,y-h/2,d),at(u+w/2,y+h/2,d),at(u-w/2,y+h/2,d)] as V[],dest=panel.kind==='sign'?shopSigns:shopWindows
+   for(const panel of storefront.panels){if(panel.kind==='sign'&&namedFronts.has(mid.join(',')))continue;const {u,y,w,h,d}=panel,coords=[at(u-w/2,y-h/2,d),at(u+w/2,y-h/2,d),at(u+w/2,y+h/2,d),at(u-w/2,y+h/2,d)] as V[],dest=panel.kind==='sign'?shopSigns:shopWindows
     dest.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(panel.cell,panel.kind==='sign'?SHOP_SIGN_ATLAS:SHOP_GLASS_ATLAS,sign),white)}
    for(const q of storefront.relief)townDetails.push({p:at(q.u,q.y,q.d),s:[q.w,q.h,q.depth],ry,color:new T.Color(q.color)})
   }
@@ -341,7 +342,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   const propList=[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]
   layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,propList),buildForestFloor(w,local,lod,index,roadIndex,propList))
 
-  if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex))
+  if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex,localNames))
  }
  layer.userData.obstacles=obstacles
  return {index,trees:treeCount,layer,heritage:parts.buildings.filter(b=>profileFor(b)).length}

@@ -8,6 +8,7 @@ import {wallBands} from '../src/material-craft.ts'
 import {architectureFor,facadeOpenings,facingEdge} from '../src/architecture.ts'
 import {profileFor} from '../src/heritage.ts'
 import {SpatialIndex,RoadIndex,center,distSegment} from '../src/world.ts'
+import {planPlaceLabels} from '../src/place-labels.ts'
 import {buildTile,disposeTile} from '../src/geometry.ts'
 const root=new URL('../public/world/tiles/',import.meta.url),read=n=>readFileSync(new URL(n,root)),m=JSON.parse(read('manifest.json')),w=m.overview,t=w.terrain,raw=read('terrain-height.bin')
 t.heights=new Int16Array(t.nx*t.nz);for(let i=0;i<t.heights.length;i++)t.heights[i]=raw.readInt16LE(i*2);t.woodland=read('woodland.bin')
@@ -49,7 +50,13 @@ test('real study sectors use batched storefront and domestic atlases, omit them 
   const study=w.townscapeStudies.find(s=>s.id===key),b=source.buildings.find(b=>b.points.some((a,i)=>distSegment(...study.focus,a,b.points[(i+1)%b.points.length])<1e-6)),tile=tileAt(...center(b.points)),layers=['near','mid','far'].map(lod=>buildTile(w,tile,ms,index,lod))
   const name=key==='shop'?'townscape-storefront-glazing':'mid-facade-domestic-glazing',near=layers[0].getObjectByName(name),mid=layers[1].getObjectByName(name)
   assert.ok(near&&mid);assert.ok(!near.isInstancedMesh&&!mid.isInstancedMesh);assert.equal(near.geometry.attributes.position.count,mid.geometry.attributes.position.count);assert.ok(!layers[2].getObjectByName(name))
-  if(key==='shop'){const sign=layers[0].getObjectByName('craft-storefront-signs');assert.ok(sign);assert.equal(sign.material,mat);assert.equal(layers[2].getObjectByName('craft-storefront-signs'),undefined)}
+  if(key==='shop'){const sign=layers[1].getObjectByName('craft-storefront-signs');assert.ok(sign);assert.equal(sign.material,mat);assert.equal(layers[2].getObjectByName('craft-storefront-signs'),undefined)
+   const labels=planPlaceLabels(tile.buildings,roads,true),label=labels.find(l=>l.name===b.name);assert.ok(label&&label.styleIndex!==undefined)
+   const a=architectureFor(b),j=facingEdge(b,roads),p=b.points[j],q=b.points[(j+1)%b.points.length],len=Math.hypot(q[0]-p[0],q[1]-p[1]),plan=shopPlan(b,a,len,b.height,shopOpenings(a,len,b.height,true,facadeOpenings(a,len,b.height,true,j)),'near')
+   assert.equal(label.width,plan.sign.w);assert.equal(label.bottom,plan.sign.y-plan.sign.h/2);assert.equal(label.height,plan.sign.h);assert.ok(layers[0].getObjectByName('source-name-plaques'))
+   const nearGeneric=layers[0].getObjectByName('craft-storefront-signs')?.geometry.attributes.position.count??0
+   assert.equal(sign.geometry.attributes.position.count-nearGeneric,6*labels.filter(l=>l.styleIndex!==undefined).length)
+  }
   for(const l of layers){l.traverse(o=>{if(o.geometry){assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));if(o.geometry.attributes.uv)assert.ok(o.geometry.attributes.uv.array.every(Number.isFinite));if(o.isInstancedMesh)assert.ok(o.instanceMatrix.array.every(Number.isFinite))}});disposeTile(l,ms)}
  }
  mat.dispose()

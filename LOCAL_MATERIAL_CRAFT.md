@@ -4,7 +4,7 @@ The project remains an independent Amherst, Nova Scotia exploration world. This 
 
 ## Storefronts
 
-- Six authored visual treatments: classic, retail, contemporary, café, dining and services. Tags guide category where present; the visual form is original. Descriptive signboards are not actual business names, logos, hours, inventory or verified current use.
+- Six authored visual treatments: classic, retail, contemporary, café, dining and services. Tags guide category where present; the visual form is original. Generic signboards are descriptors, not invented business names, logos, hours, inventory or verified current use. At close range an eligible inherited source-name plaque takes the same sign slot and palette, replacing the generic art rather than overlapping it. Medium distance uses the generic descriptor; the source-name text is an original typographic rendering, not a copy of actual signage.
 - Deterministic runtime-only plans on the street-facing edge retain ground-floor doorway and upper-window dimensions. Where space allows, display openings reserve a modest fascia; signboards and shallow trim obey facade bounds, and canopies still use the existing road and neighbouring-footprint clearance checks. Very small or unsuitable walls retain the previous interpretation.
 - The actual snapshot yields **37 eligible commercial buildings, 166 display planes and 32 signs**. Display art contains originally drawn shelves, generic merchandise shapes, café seating and counter silhouettes, layered recess-like perspective and subdued glass highlights.
 - Shared padded, mipmapped texture atlases carry 12 display variants, six sign designs and a separate low-intensity emission mask. Sign UVs face outward on both polygon windings. Close trim and mullions add dimensional relief; mid uses the same panel layout with reduced ornament; far has no atlas panels.
@@ -18,7 +18,7 @@ Choose the existing **Storefront study** in Travel (Havelock Street), and compar
 
 ## Validation and limitations
 
-Four new automated tests check actual eligible commercial plans, opening/sign bounds, deterministic LOD identity, atlas winding/gutters, ordered material bands, batched geometry and far-tier omission. The full TypeScript/WebGL production build and the existing world, route, activity and data tests are maintained.
+Four new automated tests check actual eligible commercial plans, opening/sign bounds, deterministic LOD identity, atlas winding/gutters, ordered material bands, batched geometry and far-tier omission, and confirm that eligible source-name plaques replace the generic sign in the same slot. All 102 automated tests and the TypeScript production build pass.
 
 All signs, displays, window coverings and weathering remain illustrative. Window images are flat artwork with no accessible interior or real-time reflection. Mipmapping is approximate at extreme distance, the rendering remains stylized rather than photorealistic, and physical-GPU performance has not been measured.
 
