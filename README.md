@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 Four original inferred tree forms retain the mapped LiDAR locations and heights. Near trees now have tapered branch structures, irregular textured crowns and fine leaf silhouettes, with more economical silhouettes in the distance. Deterministic fern and sedge clusters bring detail to woodland edges and rural verges. Refined sky and daylight tones, local root contact shading and an adaptive sun-shadow frustum improve the landscape without changing the geographic snapshot. See [ENVIRONMENT_DETAIL.md](ENVIRONMENT_DETAIL.md).
 
+Actual v0.17.0 WebGL photo-mode captures:
+
+![Residential street with inferred tree forms and original vegetation](docs/m17-residential.jpg)
+
+[Woodland edge](docs/m17-woodland.jpg) · [Victoria Square at sunset](docs/m17-sunset.jpg)
+
 Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of three curated scenic journeys. Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
 
 Actual v0.16.0 browser captures:
