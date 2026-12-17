@@ -48,3 +48,9 @@ test('crossing transitions join existing low rails; bridge study stays on mapped
  const study=bridgeStudy(w.roads,blocked);assert.ok(study&&!blocked(...study.point)&&roads.blocked(...study.point))
  assert.ok(w.roads.filter(r=>r.bridge&&r.name===study.name).some(r=>distSegment(...study.focus,r.points[0],r.points[1])<.01))
 })
+test('transport triangles are clipped along the actual DEM facets on sharp grades',async()=>{
+ const {terrainFacets}=await import('../src/infrastructure.ts'),{ground}=await import('../src/world.ts')
+ const terrain={x:0,z:0,step:10,nx:3,nz:3,heights:[0,80,0,70,0,80,0,60,0],unit:.1},tri=[[1,1],[19,3],[4,19]],parts=terrainFacets(terrain,tri),area=([a,b,c])=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2
+ assert.ok(parts.length>4);assert.ok(Math.abs(parts.reduce((n,t)=>n+area(t),0)-area(tri))<1e-7)
+ for(const p of parts){const x=p.reduce((s,v)=>s+v[0],0)/3,z=p.reduce((s,v)=>s+v[1],0)/3;assert.ok(Math.abs(ground(terrain,x,z)-p.reduce((s,v)=>s+ground(terrain,...v),0)/3)<1e-7)}
+})

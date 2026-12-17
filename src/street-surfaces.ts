@@ -34,10 +34,10 @@ export function planStreetWear(w:Overview,tile:TilePayload,index:SpatialIndex,ro
  }
  return out
 }
-export function streetWearTriangles(w:StreetWear,lod:Lod,g:(x:number,z:number)=>number):{vertices:[V,V,V];tone:number}[]{
+export function streetWearTriangles(w:StreetWear,lod:Lod,g:(x:number,z:number)=>number,conformed=false):{vertices:[V,V,V];tone:number}[]{
  if(lod==='far'||lod==='mid'&&w.kind==='cover')return []
  const s=roadSurface(w.a,w.b,w.width,lod,g);if(!s)return []
- const at=(u:number,v:number):V=>{const p=s.at(w.along+u,w.offset+v);p[1]=s.height(w.along+u,w.offset+v)+.022;return p}
+ const at=(u:number,v:number):V=>{const p=s.at(w.along+u,w.offset+v);p[1]=(conformed?g(p[0],p[2])+.25:s.height(w.along+u,w.offset+v))+.022;return p}
  const out:{vertices:[V,V,V];tone:number}[]=[],emit=(a:V,b:V,c:V,tone:number)=>out.push({vertices:[a,b,c],tone})
  if(w.kind==='cover'){for(let i=0;i<12;i++){const a=i*Math.PI/6,b=(i+1)*Math.PI/6,rad=(a:number,r:number)=>at(Math.cos(a)*r,Math.sin(a)*r);emit(rad(a,.30),rad(b,.30),rad(b,.23),.57);emit(rad(a,.30),rad(b,.23),rad(a,.23),.57);emit(at(0,0),rad(a,.23),rad(b,.23),i%2?.37:.42)}}
  else {const shade=.61+seeded(w.seed)()*.12;for(let i=0;i<4;i++)for(let j=0;j<3;j++){const a=w.halfLength*(i/2-1),b=w.halfLength*((i+1)/2-1),c=w.halfWidth*(j*2/3-1),d=w.halfWidth*((j+1)*2/3-1),p=at(a,c),q=at(a,d),r=at(b,d),t=at(b,c);emit(p,q,r,shade);emit(p,r,t,shade)}}

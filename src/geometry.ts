@@ -15,7 +15,7 @@ import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} 
 import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
 import {buildCrossings,crossingsFor,railClear} from './railway.ts'
-import {buildInfrastructure} from './infrastructure.ts'
+import {buildInfrastructure,terrainFacets} from './infrastructure.ts'
 import type {Obstacle} from './collision.ts'
 import {buildShoreline} from './shoreline.ts'
 import {buildPlaceLabels,planPlaceLabels} from './place-labels.ts'
@@ -62,10 +62,16 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(const p of (local?.parking??w.parking))surface(batches.asphalt,p.points,.085)
  for(const p of (local?.water??w.water))surface(batches.water,p.points,.12)}
  const lamps:Inst[]=[],lampHeads:Inst[]=[]
+ // Clip transport surfaces along actual DEM facets; a sampled road triangle otherwise
+ // cuts through the terrain when it spans a steep change of slope.
+ function transportTri(batch:Batch,a:V,b:V,c:V,off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
+  const facets=regional&&local?.cellBounds?terrainFacets(w.terrain,[[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]]):[[[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]] as [Point,Point,Point]]
+  for(const f of facets){const v=f.map(p=>[p[0],g(...p)+off,p[1]] as V) as [V,V,V];if(color){for(const q of v){batch.p.push(...q);batch.uv.push(...uvFn(q));batch.colors.push(...color(q))}}else batch.tri(...v,v.map(p=>uvFn(p)),white)}
+ }
  // Segment strips are subdivided enough to follow the ground. Circle caps fill junction seams.
  function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,2.8);let last:V[]|null=null
- for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];batch.quad(v[0],v[1],v[2],v[3],v.map(uvFn),white)}last=row}}
- function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});batch.tri(a,verts[0],verts[1],[a,...verts].map(p=>flatUV(p)),white)}}
+ for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];transportTri(batch,v[0],v[1],v[2],off,uvFn);transportTri(batch,v[0],v[2],v[3],off,uvFn)}last=row}}
+ function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});transportTri(batch,a,verts[0],verts[1],off,flatUV)}}
  if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
  if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){
@@ -83,7 +89,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   }else if(!regional){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
  }
  if(regional&&road.type!=='lane'&&road.surface!=='gravel'){strip(batches.gravel,a,b,width+1.15,.13)}
- if(regional&&as===batches.asphalt){const surface=roadSurface(a,b,width,lod,g);if(surface){const {rows,bands}=surface;for(let k=1;k<rows.length;k++)for(let j=1;j<bands.length;j++){const v=[rows[k-1][j-1],rows[k-1][j],rows[k][j],rows[k][j-1]];as.shaded(v,v.map(p=>flatUV(p)),v.map((p,i)=>pavementTint(p[0],p[2],lod==='far'?0:bands[i===0||i===3?j-1:j]/width)))}}}
+ if(regional&&as===batches.asphalt){const surface=roadSurface(a,b,width,lod,g);if(surface){const {rows,bands}=surface;for(let k=1;k<rows.length;k++)for(let j=1;j<bands.length;j++){const v=[rows[k-1][j-1],rows[k-1][j],rows[k][j],rows[k][j-1]];const tint=(p:V)=>pavementTint(p[0],p[2],lod==='far'?0:((p[0]-a[0])*-surface.tz+(p[2]-a[1])*surface.tx)/width);transportTri(as,v[0],v[1],v[2],.25,flatUV,tint);transportTri(as,v[0],v[2],v[3],.25,flatUV,tint)}}}
  else strip(as,a,b,width,.25);disk(as,a,width/2,.25)
  if(regional&&isMain&&road.surface!=='gravel'){
   const ux=(b[0]-a[0])/d,uz=(b[1]-a[1])/d,sections=crossings.some(c=>distSegment(c.x,c.z,a,b)<35)?subdivide(a,b,1.8):[a,b]
@@ -94,7 +100,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1];if(regional){strip(batches.gravel,a,b,4.75,.026);strip(batches.gravel,a,b,3.95,.061)}strip(batches.gravel,a,b,3.4,.095);for(const offset of [-.74,.74]){if(regional&&lod!=='far')strip(batches.rail,a,b,.15,.175,offset);strip(batches.rail,a,b,.09,.199,offset)}}}
- if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
+ if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g,true))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
  const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
  const canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]

@@ -79,3 +79,23 @@ export function bridgeStudy(roads:Road[],blocked:(x:number,z:number)=>boolean){
  }}
  return null
 }
+
+/** Clip a transport surface triangle against the DEM's actual triangular facets.
+ * All emitted vertices share a single affine terrain plane, preventing steep ground
+ * from poking through a carriageway or rail ribbon between sampled vertices. */
+export function terrainFacets(t:Overview['terrain'],triangle:[Point,Point,Point]):[Point,Point,Point][]{
+ const step=t.step,ox=t.x,oz=t.z
+ if(t.unit===undefined||!Number.isFinite(step)||step<=0)return [triangle]
+ const ix=(p:Point)=>Math.floor((p[0]-ox)/step),iz=(p:Point)=>Math.floor((p[1]-oz)/step)
+ const x0=Math.min(...triangle.map(ix)),x1=Math.max(...triangle.map(ix)),z0=Math.min(...triangle.map(iz)),z1=Math.max(...triangle.map(iz))
+ const diag=(p:Point,x:number,z:number)=>(p[0]-ox-x*step)+(p[1]-oz-z*step)-step
+ if(x0===x1&&z0===z1&&(triangle.every(p=>diag(p,x0,z0)<=1e-8)||triangle.every(p=>diag(p,x0,z0)>=-1e-8)))return [triangle]
+ const clip=(poly:Point[],distance:(p:Point)=>number)=>{const out:Point[]=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=distance(a),db=distance(b);if(da>=0)out.push(a);if((da>0&&db<0)||(da<0&&db>0)){const f=da/(da-db);out.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}}return out}
+ const out:[Point,Point,Point][]=[]
+ for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+  const x=ox+i*step,z=oz+j*step
+  let p:Point[]=triangle;p=clip(p,v=>v[0]-x);p=clip(p,v=>x+step-v[0]);p=clip(p,v=>v[1]-z);p=clip(p,v=>z+step-v[1])
+  for(const side of [-1,1]){const f=clip(p,v=>side*diag(v,i,j));for(let k=1;k<f.length-1;k++){const [a,b,c]=[f[0],f[k],f[k+1]];if(Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))>1e-9)out.push([a,b,c])}}
+ }
+ return out
+}
