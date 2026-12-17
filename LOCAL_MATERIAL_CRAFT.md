@@ -18,7 +18,7 @@ Choose the existing **Storefront study** in Travel (Havelock Street), and compar
 
 ## Validation and limitations
 
-Four new automated tests check actual eligible commercial plans, opening/sign bounds, deterministic LOD identity, atlas winding/gutters, ordered material bands, batched geometry and far-tier omission, and confirm that eligible source-name plaques replace the generic sign in the same slot. All 102 automated tests and the TypeScript production build pass.
+Four new automated tests check actual eligible commercial plans, opening/sign bounds, deterministic LOD identity, atlas winding/gutters, ordered material bands, batched geometry and far-tier omission, and confirm that eligible source-name plaques replace the generic sign in the same slot. All 102 automated tests and the TypeScript production build pass. The final software-WebGL browser smoke test visited the Havelock Street and Russell Street studies, captured the original day/night/retro/residential scene frames, exercised photo composition, and confirmed the existing County Museum route. The visually detected sign overlap was fixed and the final day/night frames were checked again.
 
 All signs, displays, window coverings and weathering remain illustrative. Window images are flat artwork with no accessible interior or real-time reflection. Mipmapping is approximate at extreme distance, the rendering remains stylized rather than photorealistic, and physical-GPU performance has not been measured.
 

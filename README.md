@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 Original storefront artwork adds six distinct visual styles, source-tag-guided generic signage, glazing with illustrated merchandise, counters and café seating, shallow framing, and warm night window highlights. The actual snapshot supports 166 display panels and 32 signboards across 37 eligible commercial buildings. Residential window atlases add curtains, blinds, and varied glazing; non-landmark walls receive restrained material variation and base weathering without changing footprint or height. The near/mid tiers share batched atlas planes and the far tier keeps the silhouette. Choose **Storefront study** or a residential viewpoint in Travel and compare Natural, Cinematic and Retro 2000. See [LOCAL_MATERIAL_CRAFT.md](LOCAL_MATERIAL_CRAFT.md).
 
+Actual v0.19.0 WebGL photo-mode captures:
+
+![Havelock Street storefront with original display art and the mapped name rendered into the sign slot](docs/m19-shop.jpg)
+
+[Night lighting](docs/m19-night.jpg) · [Retro 2000 style](docs/m19-retro.jpg) · [Residential material study](docs/m19-residential.jpg)
+
 Local street activity now follows smoothly blended inferred district character, simulated hour and rain. Commercial streets are busier during the day; residential areas quieten at night; rural routes remain sparse. Four original vehicle silhouettes and four pedestrian roles add visual and behavioural variety. A bounded, deterministic parking layer uses mapped parking polygons, with no claim of real stall layouts or occupancy. Select **Local life · Parking study · Laplanche St** in Travel to inspect nearby parked cars and traffic, then compare Noon and Night in Atmosphere. The activity counter distinguishes moving vehicles, parked cars and people. See [LOCAL_LIFE.md](LOCAL_LIFE.md).
 
 Actual v0.18.0 WebGL photo-mode captures:
