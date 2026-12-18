@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 The field guide now contains **31 places**, including six new regional studies anchored to the inherited turbine and welcome markers, mapped water outlines, the inferred woodland district and bridge-tagged Nappan Road. Five original interpretive boards fit the source terrain and clearance checks; the welcome outlook remains marker-free. Select **Regional studies** in the guide to inspect source notes, observations and road names, plan a route or visit a viewpoint directly. Regional map diamonds show the new destinations, visited studies become rings and progress persists locally. Three new connected journeys — Western horizon, Waterside roads and Southern roads and woodland — complement the original three. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
 
+Actual v0.21.0 WebGL captures:
+
+![Western wind outlook with an original regional field-note board](docs/m21-wind.jpg)
+
+[Eastern woodland](docs/m21-woodland.jpg) · [Boat Landing Road waterside](docs/m21-water.jpg) · [Welcome outlook](docs/m21-welcome.jpg) · [Regional field guide](docs/m21-guide.jpg)
+
 The mapped railway corridor now has wider ballast shoulders, paired rail profiles, terrain-following timber sleepers and tapered rail-head transitions at the inferred level crossings. A deterministic plan from the unclipped source coordinates supplies 20,653 sleeper positions across 19 railway polylines; ties are omitted within mapped road corridors. All 30 bridge-tagged road segments have 712 continuous edge sections with understated guardrails and posts, without altering the terrain-relative road surfaces. Terrain-facet clipping prevents road ribbons from cutting through sharp slopes and follows the source elevation model. Details are batched and reduced at distance. Select **Railway · Victoria St W** or the new **Infrastructure · Highway 2 bridge** Travel viewpoint. See [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 
 

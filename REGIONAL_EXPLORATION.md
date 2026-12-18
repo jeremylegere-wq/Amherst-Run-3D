@@ -35,6 +35,14 @@ All six journeys (the original three plus these) use the same source-road graph,
 
 ## Validation
 
-Six new automated tests verify deterministic real-snapshot study anchors, refusal to invent destinations when sources are missing, source linkage and building/water/road/rail clearance, persistence-compatible IDs, connected journey progression, deterministic board placement and LOD, view clearance from generated poles/signs and single ownership of regional railway sleepers. Existing guide and route tests verify the expanded counts without dropping the original entries. All 115 tests, TypeScript typecheck and Vite production compilation passed. Physical hardware performance remains to be measured; the existing Vite bundle-size warning remains.
+Six new automated tests verify deterministic real-snapshot study anchors, refusal to invent destinations when sources are missing, source linkage and building/water/road/rail clearance, persistence-compatible IDs, connected journey progression, deterministic board placement and LOD, view clearance from generated poles/signs and single ownership of regional railway sleepers. Existing guide and route tests verify the expanded counts without dropping the original entries. All 115 tests, TypeScript typecheck and Vite production compilation passed. Headless Chromium with software WebGL loaded four viewpoints, captured photo-mode images, filtered the guide, recorded a regional discovery, verified persisted progress after reload, visited a second viewpoint from the guide, checked regional map state, and planned the western journey with no browser errors. A separate responsive smoke check confirmed the guide header and close button remained visible at desktop and mobile viewport sizes. Physical hardware performance remains to be measured; the existing Vite bundle-size warning remains.
 
 All observations describe the rendered scene and inherited geography; these are original digital interpretations, not verified public facilities, measured landmark exteriors, historical research, current occupancy or real-world navigation instructions.
+
+## WebGL captures
+
+![Western wind outlook](docs/m21-wind.jpg)
+
+![Eastern woodland outlook](docs/m21-woodland.jpg)
+
+[Boat Landing Road](docs/m21-water.jpg) · [Welcome outlook](docs/m21-welcome.jpg) · [Field guide](docs/m21-guide.jpg)
