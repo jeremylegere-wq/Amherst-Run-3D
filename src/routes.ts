@@ -105,7 +105,7 @@ export function routeInstruction(route:ExplorerRoute,position:RoutePosition){
 }
 export type Tour={id:string;name:string;stops:Place[]}
 export function scenicTours(places:Place[]):Tour[]{
- const definitions=[{id:'heritage',name:'Historic streets',ids:['park:Victoria Square','building:Court House','building:Old Post Office','building:Dayle\'s Dept. Store','building:County Museum']},{id:'parks',name:'Green spaces',ids:['park:Victoria Square','park:Curry Park','park:Dickey Park','park:Christie Park','park:Amherst Rotary Park']},{id:'districts',name:'Town to countryside',ids:['district:heritage','district:residential','district:commercial','district:industrial','district:country','district:woodland']}]
+ const definitions=[{id:'heritage',name:'Historic streets',ids:['park:Victoria Square','building:Court House','building:Old Post Office','building:Dayle\'s Dept. Store','building:County Museum']},{id:'parks',name:'Green spaces',ids:['park:Victoria Square','park:Curry Park','park:Dickey Park','park:Christie Park','park:Amherst Rotary Park']},{id:'districts',name:'Town to countryside',ids:['district:heritage','district:residential','district:commercial','district:industrial','district:country','district:woodland']},{id:'western-horizon',name:'Western horizon',ids:['regional:west-wind','regional:welcome']},{id:'waterside',name:'Waterside roads',ids:['regional:boat-landing','regional:blair-water']},{id:'southern-woodland',name:'Southern roads and woodland',ids:['regional:nappan','regional:east-woodland']}]
  return definitions.map(t=>({id:t.id,name:t.name,stops:t.ids.flatMap(id=>{const p=places.find(p=>p.id===id);return p?[p]:[]})})).filter(t=>t.stops.length>=2)
 }
 export class Journey {

@@ -28,9 +28,9 @@ test('journey progress, off-route recovery, roadside arrival, explicit next stop
  j.replan([0,50]);assert.equal(j.status,'active');j.update([80,0],true);assert.equal(j.status,'arrived')
  assert.equal(j.target.id,'first');j.next([80,0]);assert.equal(j.target.id,'second');j.update([0,-80],true);assert.equal(j.status,'arrived');j.next([0,-80]);assert.equal(j.status,'complete');assert.equal(j.route,null);j.clear();assert.equal(j.status,'idle')
 })
-test('all three actual Amherst tours connect from the initial spawn and through every roadside anchor',()=>{
+test('all six actual Amherst tours connect from the initial spawn and through every roadside anchor',()=>{
  const w=JSON.parse(readFileSync(new URL('../public/world/tiles/manifest.json',import.meta.url))).overview,g=new RouteNetwork(w.roads),tours=scenicTours(buildGuide(w))
- assert.equal(tours.length,3);assert.ok(g.edges.length>3000);assert.deepEqual(tours.map(t=>t.stops.length),[5,5,6])
+ assert.equal(tours.length,6);assert.ok(g.edges.length>3000);assert.deepEqual(tours.map(t=>t.stops.length),[5,5,6,2,2,2])
  for(const t of tours){let from=w.spawn,total=0;for(const p of t.stops){const r=g.route(from,p.point);assert.ok(r,t.name+' → '+p.name);assert.ok(r.startGap<=150&&r.endGap<=150);assert.ok(r.points.every(p=>p.every(Number.isFinite)))
    for(const leg of r.legs){assert.ok(leg.length>0);if(leg.road<0){assert.ok(leg.length<=1.65);continue}const rd=w.roads[leg.road];assert.equal(rd.name,leg.name);assert.ok(rd.points.slice(1).some((q,i)=>distSegment(...leg.a,rd.points[i],q)<.005&&distSegment(...leg.b,rd.points[i],q)<.005))}
    total+=r.length;from=r.end

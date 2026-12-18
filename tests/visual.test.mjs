@@ -49,7 +49,7 @@ test('street props use source street names, avoid mapped geometry, and obey per-
   for(const s of [...p.poles,...p.signs,...p.grass]){assert.ok(!index.blocked(s.x,s.z,.2));assert.ok(!a.water.some(poly=>inPolygon(s.x,s.z,poly.points)));assert.equal(s.y,ground(t,s.x,s.z))}
   signs+=p.signs.length;poles+=p.poles.length;sleepers+=p.sleepers.length;parking+=p.parking.length
  }
- assert.ok(signs>0&&poles>0&&sleepers>0&&parking>0,{signs,poles,sleepers,parking})
+ assert.ok(signs>0&&poles>0&&sleepers===0&&parking>0,{signs,poles,sleepers,parking})
 })
 test('visual feature meshes are bounded by LOD and disposed with cell',()=>{
  const a=tile('t13-18'),hi=buildStreetscape(w,a,'near',index,roads),mid=buildStreetscape(w,a,'mid',index,roads),far=buildStreetscape(w,a,'far',index,roads)
@@ -64,3 +64,4 @@ test('illustrative entrance paths stop at the road edge and reject blocked or mi
  assert.equal(entrancePath([0,0],[1,0],clear,x=>x>3&&x<4),null)
  assert.equal(entrancePath([0,0],[-1,0],clear,()=>false),null)
 })
+

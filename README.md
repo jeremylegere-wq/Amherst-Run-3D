@@ -1,10 +1,12 @@
 # Amherst Run 3D
 
-**Milestone 20 — Geographic continuity and detailed infrastructure (v0.20.0)**
+**Milestone 21 — Expanded exploration and regional stories (v0.21.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
+
+The field guide now contains **31 places**, including six new regional studies anchored to the inherited turbine and welcome markers, mapped water outlines, the inferred woodland district and bridge-tagged Nappan Road. Five original interpretive boards fit the source terrain and clearance checks; the welcome outlook remains marker-free. Select **Regional studies** in the guide to inspect source notes, observations and road names, plan a route or visit a viewpoint directly. Regional map diamonds show the new destinations, visited studies become rings and progress persists locally. Three new connected journeys — Western horizon, Waterside roads and Southern roads and woodland — complement the original three. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
 
 The mapped railway corridor now has wider ballast shoulders, paired rail profiles, terrain-following timber sleepers and tapered rail-head transitions at the inferred level crossings. A deterministic plan from the unclipped source coordinates supplies 20,653 sleeper positions across 19 railway polylines; ties are omitted within mapped road corridors. All 30 bridge-tagged road segments have 712 continuous edge sections with understated guardrails and posts, without altering the terrain-relative road surfaces. Terrain-facet clipping prevents road ribbons from cutting through sharp slopes and follows the source elevation model. Details are batched and reduced at distance. Select **Railway · Victoria St W** or the new **Infrastructure · Highway 2 bridge** Travel viewpoint. See [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 
@@ -39,7 +41,7 @@ Actual v0.17.0 WebGL photo-mode captures:
 
 [Woodland edge](docs/m17-woodland.jpg) · [Victoria Square at sunset](docs/m17-sunset.jpg)
 
-Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of three curated scenic journeys. Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
+Plan a road-centreline route to a field-guide place, follow gold map overlays and nearby ground arrows, and choose one of the original three curated scenic journeys (now six with M21). Roadside arrival, explicit stop advancement and off-route replanning extend exploration without changing source geography or existing discoveries. See [CONNECTED_EXPLORATION.md](CONNECTED_EXPLORATION.md).
 
 Actual v0.16.0 browser captures:
 
@@ -190,7 +192,7 @@ npm run models  # export eight standalone editable GLB landmark models
 - **Visual style**: Cinematic (default), Retro 2000 or Natural; change at any location without reloading the world. The choice persists locally.
 - **Drive** (**F**): enter the nearby exploration car or place it on a clear mapped paved road; W/S (or up/down) accelerate/reverse, A/D (or left/right) steer, Space brakes. Exit with F. Cycle Chase / Wide / Hood camera with **C** or the dashboard camera button. Wet surfaces and terrain grade affect simplified grip and acceleration. The car can be re-entered after parking.
 - **Photo mode** (**P** or the minimap button): pause the simulation and use drag to look, WASD to reposition the camera, Q/E to lower/raise, Shift to move faster, the slider or scroll wheel to change field of view. **H** hides the interface (tap/click the scene to restore); **C** exports a clean PNG of the rendered canvas; P/Esc/Return resumes exploration. Touch controls support camera translation and lift.
-- **Field guide** (**J**): browse 18 mapped places, select a waypoint, and press **E** or tap the nearby place button in street view to record a visit. Visits persist locally. Waypoints indicate straight-line direction, not navigation routes.
+- **Field guide** (**J**): browse 31 places, filter regional studies or district trail, select a waypoint, and press **E** or tap the nearby place button in street view to record a visit. Visits persist locally. Waypoints indicate straight-line direction, not navigation routes.
 - **Atmosphere**: set simulated local solar time with a slider or Dawn / Noon / Sunset / Night shortcuts; independently choose Clear, Overcast, Maritime fog or Rain. Enable **Advance time** for an accelerated 24-hour cycle (four real minutes at normal active frame timing), toggle visual motion and local traffic/pedestrians, and opt into original layered audio (wind, rain, birds, footsteps and nearby engines). Motion respects reduced-motion preferences; sound begins off.
 - On touch devices, drag to look and use the movement pad. Desktop is the primary target for this milestone.
 - The **Local / Region** map shows orientation and position; click a point to fly there. The sector counter indicates streamed readiness and detailed neighbourhood tiles. Data & credits explains sources and generation.
@@ -242,6 +244,7 @@ amherst-run-3d/
   src/railway.ts             # source-centreline crossing plans and decks
   src/place-labels.ts        # original named-building label atlas
   src/guide.ts               # source-anchored field guide and discovery rules
+  src/regional-studies.ts    # road-linked regional study planning and framing
   src/guide-ui.ts            # guide, visits, waypoint state and controls
   src/presentation.ts        # depth-aware cinematic and retro presentation
   src/landscape.ts          # seamless multi-scale landscape colour
@@ -297,10 +300,13 @@ The first build fetches and caches them, subsequent builds use the verified loca
 18. **M18: Local identity and ambient life** — implemented v0.18.0. District/time/weather schedules, four vehicle forms and pedestrian roles, bounded mapped-lot parking, local activity status and a parking study. See [LOCAL_LIFE.md](LOCAL_LIFE.md).
 19. **M19: World presentation and local material craft** — implemented v0.19.0. Six storefront styles, original shared display and sign atlases, residential glazing and subtle wall-base/weathering gradients. See [LOCAL_MATERIAL_CRAFT.md](LOCAL_MATERIAL_CRAFT.md).
 20. **M20: Geographic continuity and detailed infrastructure** — implemented v0.20.0. Source-stationed sleepers, ballast, rail crossing approaches and bridge-tag-driven guardrails; new infrastructure viewpoint. See [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
-21. **M21: Expanded exploration and regional stories** — introduce source-linked regional discoveries and distinct countryside viewpoints, with consistent district identity.
-22. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+21. **M21: Expanded exploration and regional stories** — implemented v0.21.0. Six source-linked regional studies with notes, five illustrative field boards, regional map markers and three additional connected journeys. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
+22. **M22: World polish and usability** — refine exploration controls, navigation readability, photo framing, accessibility, loading and performance diagnostics.
+23. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
+
+Regional studies are generated roadside outlooks in the digital world, not verified public access points, historical interpretations, actual signage or current facility information. The source-derived road graph is for simulation only. The inferred woodland district is not a botanical or legal land-use survey.
 
 Rail profiles, sleepers, bridge edging and guardrails are original illustrative geometry, not verified equipment, track gauge, deck elevations, structural spans or operational signalling. The bridge road surfaces still follow the sampled terrain; guardrails are visual only. Railway traffic is not simulated.
 

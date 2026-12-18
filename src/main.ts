@@ -71,9 +71,9 @@ async function boot(){
  window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
- const keys=new Set<string>(),pos=new T.Vector3(),places=buildGuide(world),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity,lastShadowExtent=0,lastShadowQuality="",lastShadowEnabled=false,lastShadowAltitude=-1
+ const keys=new Set<string>(),pos=new T.Vector3(),routeNetwork=new RouteNetwork(world.roads),places=buildGuide(world,routeNetwork),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity,lastShadowExtent=0,lastShadowQuality="",lastShadowEnabled=false,lastShadowAltitude=-1
  const lastLightDirection=new T.Vector3(),latitude=world.source.origin[0]
- const journey=new Journey(new RouteNetwork(world.roads)),arrows=new RouteArrows(),tours=scenicTours(places);scene.add(arrows.mesh)
+ const journey=new Journey(routeNetwork),arrows=new RouteArrows(),tours=scenicTours(places);scene.add(arrows.mesh)
  const routeStatus=el('route-status'),routeTitle=el('route-title'),routeTurn=el('route-next-turn'),routeDetail=el('route-detail'),routeNext=el<HTMLButtonElement>('route-next'),routeReplan=el<HTMLButtonElement>('route-replan'),tourSelect=el<HTMLSelectElement>('guide-tour'),tourStart=el<HTMLButtonElement>('guide-tour-start')
  for(const t of tours){const o=document.createElement('option');o.value=t.id;o.textContent=t.name+' · '+t.stops.length+' stops';tourSelect.add(o)}
  tourSelect.onchange=()=>{tourStart.disabled=!tourSelect.value}
@@ -214,6 +214,7 @@ async function boot(){
  if(crossing){for(const d of [19,-19,27,-27]){const cx=crossing.x+crossing.road[0]*d,cz=crossing.z+crossing.road[1]*d;if(blocked(cx,cz))continue
   scenic.set('rail',{x:cx,z:cz,yaw:Math.atan2(cx-crossing.x,cz-crossing.z),pitch:-.12});const option=document.createElement('option');option.value='scene:rail';option.textContent='Railway · Victoria St W';visit.append(option);break}}
  const bridge=bridgeStudy(world.roads,blocked);if(bridge){const [x,z]=bridge.point,[a,b]=bridge.focus;scenic.set('infrastructure:bridge',{x,z,yaw:Math.atan2(x-a,z-b),pitch:-.105});const option=document.createElement('option');option.value='scene:infrastructure:bridge';option.textContent='Infrastructure · '+bridge.name+' bridge';visit.append(option)}
+ for(const place of places){const study=place.regional;if(!study)continue;const [x,z]=study.point,[a,b]=study.focus;scenic.set(place.id,{x,z,yaw:Math.atan2(x-a,z-b),pitch:study.pitch});const option=document.createElement('option');option.value='scene:'+place.id;option.textContent='Regional · '+study.name+' · '+study.road;visit.append(option)}
  const jump=(a:number,b:number)=>{playerCar=null;parking.clear();activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('aerial');x=T.MathUtils.clamp(a,world.bounds[0]+3,world.bounds[2]-3);z=T.MathUtils.clamp(b,world.bounds[1]+3,world.bounds[3]-3);yaw=0;pitch=-1.05;followY=g(x,z)+1.72;lastShadowX=Infinity}
  const turbines=world.landmarks.filter(l=>l.kind==='turbine').sort((a,b)=>a.x-b.x),border=world.landmarks.find(l=>l.kind==='lighthouse')
  const destinations=new Map<string,Point>()
@@ -221,6 +222,8 @@ async function boot(){
  if(turbines.length){destinations.set('Western wind farm',[turbines[0].x,turbines[0].z]);const east=turbines[turbines.length-1];destinations.set('Eastern wind farm',[east.x,east.z])}
  for(const name of destinations.keys()){const option=document.createElement('option');option.value='region:'+name;option.textContent=name;visit.append(option)}
  visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;playerCar=null;parking.clear();activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
+ el('guide-view').onclick=()=>{const place=guide.selectedPlace;if(!place?.regional)return;guide.dialog.close();journey.clear();guide.clearWaypoint();visit.value='scene:'+place.id;visit.dispatchEvent(new Event('change'));dirty=true}
+
  const start=()=>{started=true;intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk')void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
  el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
@@ -262,7 +265,7 @@ async function boot(){
  if(df){districtMap.width=df.nx;districtMap.height=df.nz;const c=districtMap.getContext('2d')!;for(let j=0;j<df.nz;j++)for(let i=0;i<df.nx;i++){c.fillStyle=DISTRICTS[Number(df.cells[j*df.nx+i])].color;c.fillRect(i,j,1,1)}
   for(const d of DISTRICTS){const label=document.createElement('span'),sw=document.createElement('i');sw.style.background=d.color;label.append(sw,document.createTextNode(d.label));districtLegend.append(label)}
  }
- let region=false,mapBounds:[number,number,number,number]=[0,0,0,0],mapScale=1,mapOffsetX=0,mapOffsetZ=0,lastMapX=Infinity,lastMapZ=Infinity
+ let region=false,lastGuideCount=-1,mapBounds:[number,number,number,number]=[0,0,0,0],mapScale=1,mapOffsetX=0,mapOffsetZ=0,lastMapX=Infinity,lastMapZ=Infinity
  const mx=(v:number)=>(v-mapBounds[0])*mapScale+mapOffsetX,mz=(v:number)=>(v-mapBounds[1])*mapScale+mapOffsetZ
  const features=[...world.water.map(p=>({...p,kind:'water'})),...world.parks.map(p=>({...p,kind:'park'})),...world.buildings.map(p=>({...p,kind:p.landmark?'landmark':'building'})),...world.roads.map(p=>({...p,kind:'road'}))].map(p=>{const xs=p.points.map(v=>v[0]),zs=p.points.map(v=>v[1]);return {...p,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}})
  function drawMap(){
@@ -275,9 +278,10 @@ async function boot(){
   }
   bc.strokeStyle='#645343';bc.lineWidth=region?.55:1.25
   for(const rail of world.rails){bc.beginPath();rail.forEach((p,i)=>i?bc.lineTo(mx(p[0]),mz(p[1])):bc.moveTo(mx(p[0]),mz(p[1])));bc.stroke()}
-  for(const p of places.filter(p=>!region||districtsVisible&&p.trail)){bc.fillStyle=p.trail?'#ffe9b0':'#f0d5a1';bc.beginPath();bc.arc(mx(p.point[0]),mz(p.point[1]),p.trail?3.2:2.2,0,Math.PI*2);bc.fill();if(p.trail){bc.strokeStyle='#354535';bc.lineWidth=1;bc.stroke()}}
+
   if(region)for(const l of world.landmarks){if(l.kind==='cenotaph')continue;bc.fillStyle=l.kind==='turbine'?'#e4d5bd':'#f3bc6f';bc.beginPath();bc.arc(mx(l.x),mz(l.z),l.kind==='turbine'?1.3:3,0,Math.PI*2);bc.fill()}
-  lastMapX=x;lastMapZ=z;el('map-scale').textContent=region?'17.7 km':'1.3 km'
+  for(const p of places.filter(p=>!region||p.regional||districtsVisible&&p.trail)){const px=mx(p.point[0]),pz=mz(p.point[1]);bc.fillStyle=p.trail?'#ffe9b0':'#f0d5a1';bc.beginPath();if(p.regional){bc.strokeStyle='#fbe0a2';bc.lineWidth=1.4;if(guide.hasVisited(p.id)){bc.arc(px,pz,3.6,0,Math.PI*2);bc.stroke()}else{bc.moveTo(px,pz-5);bc.lineTo(px+5,pz);bc.lineTo(px,pz+5);bc.lineTo(px-5,pz);bc.closePath();bc.fillStyle='#fbe0a2';bc.fill();bc.strokeStyle='#394b3c';bc.stroke()}}else{bc.arc(px,pz,p.trail?3.2:2.2,0,Math.PI*2);bc.fill();if(p.trail){bc.strokeStyle='#354535';bc.lineWidth=1;bc.stroke()}}}
+  lastMapX=x;lastMapZ=z;lastGuideCount=guide.count;el('regional-map-legend').hidden=!region;el('map-scale').textContent=region?'17.7 km':'1.3 km'
  }
  const mapToggle=el<HTMLButtonElement>('map-toggle');mapToggle.onclick=()=>{region=!region;mapToggle.textContent=region?'Region':'Local';mapToggle.setAttribute('aria-pressed',String(region));drawMap()}
  districtToggle.onclick=()=>{districtsVisible=!districtsVisible;districtToggle.setAttribute('aria-pressed',String(districtsVisible));districtLegend.hidden=!districtsVisible;drawMap()}
@@ -344,7 +348,7 @@ async function boot(){
   if(capturePending){capturePending=false;canvas.toBlob(blob=>{if(!blob){photoStatus.textContent='Unable to save image.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='amherst-run-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);captureCount++;photoStatus.textContent='PNG exported without interface.'},'image/png')}
  }
  if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();const engines:EngineSource[]=activity.agents.filter(a=>a.kind==='car').map(a=>({id:a.id,x:a.pose.x,z:a.pose.z,speed:a.speed}));if(mode==='drive'&&playerCar)engines.push({id:-1,x:playerCar.x,z:playerCar.z,speed:playerCar.speed,load:Number(keys.has('KeyW')||keys.has('ArrowUp')),player:true})
- audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
+ audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(lastGuideCount!==guide.count||!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
  if(!benchmark.running)refreshJourney(viewYaw);const route=journey.route
  if(route&&journey.status!=='complete'){ctx.save();ctx.strokeStyle='#e6b861';ctx.lineWidth=region?2.3:3;ctx.lineJoin='round';ctx.beginPath();route.points.forEach((p,i)=>i?ctx.lineTo(mx(p[0]),mz(p[1])):ctx.moveTo(mx(p[0]),mz(p[1])));ctx.stroke();ctx.fillStyle='#f4d38a';ctx.beginPath();ctx.arc(mx(route.end[0]),mz(route.end[1]),4,0,Math.PI*2);ctx.fill();ctx.restore()}
  if(target){ctx.save();ctx.strokeStyle='#efd19a';ctx.lineWidth=1.2;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(mx(x),mz(z));ctx.lineTo(mx(target.point[0]),mz(target.point[1]));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(mx(target.point[0]),mz(target.point[1]),5,0,Math.PI*2);ctx.stroke();ctx.restore()}

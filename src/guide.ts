@@ -1,7 +1,9 @@
 import {districtDefinition} from './districts.ts'
 import {center,type Overview,type Point} from './world.ts'
 import {crossingsFor} from './railway.ts'
-export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string;trail?:boolean}
+import {regionalStudiesFor,type RegionalStudy} from './regional-studies.ts'
+import type {RouteNetwork} from './routes.ts'
+export type Place={id:string;name:string;kind:string;point:Point;note:string;reference?:string;trail?:boolean;regional?:RegionalStudy}
 /** A small hand-curated field guide anchored only to inherited source features. */
 const buildingNotes:Record<string,{display?:string;kind:string;note:string;reference?:string}>={
  'Court House':{kind:'Heritage',note:'Explore the five-bay civic façade, fan-shaped masonry detail, layered cornice and interpreted central entry. The mapped footprint anchors this original model.',reference:'https://courts.ns.ca/education/history-of-nova-scotia-courts'},
@@ -17,7 +19,7 @@ const buildingNotes:Record<string,{display?:string;kind:string;note:string;refer
  "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The mapped market building has an individually composed masonry storefront, tall upper windows and an original place-name plaque. Current occupancy and façade dimensions are not verified.'},
  'Amherst Shopping Centre':{kind:'Commercial streetscape',note:'Explore this mapped commercial footprint and surrounding streets. Building materials and signs are interpretations of the source data.'},
 }
-export function buildGuide(w:Overview):Place[]{
+export function buildGuide(w:Overview,network?:RouteNetwork):Place[]{
  const out:Place[]=[]
  for(const name of ['Victoria Square','Dickey Park','Curry Park','Amherst Rotary Park','Christie Park']){
   const p=w.parks.find(p=>p.name===name);if(!p)continue
@@ -32,6 +34,7 @@ export function buildGuide(w:Overview):Place[]{
  const c=crossingsFor(w).find(c=>c.name==='Victoria St W')
  if(c)out.push({id:'rail:victoria',name:'Victoria Street West railway',kind:'Rail infrastructure',point:[c.x,c.z],note:'The source road and rail centrelines intersect here. The visible track deck and grooves are inferred details, not a verified inventory of operating railway crossings or signals.'})
  for(const stop of w.districtStops??[]){const d=districtDefinition(stop.kind);out.push({id:'district:'+stop.kind,name:d.label+' · '+stop.road,kind:'District trail',point:stop.point,trail:true,note:d.note+' This is a visual interpretation of mapped features, not official zoning or a surveyed facility.'})}
+ for(const study of regionalStudiesFor(w,network))out.push({id:'regional:'+study.id,name:study.name,kind:'Regional study',point:study.point,note:study.note,regional:study})
  return out
 }
 export const discoveryRadius=85
@@ -44,3 +47,4 @@ export function readDiscoveries(value:unknown,places:Place[]):Set<string>{
  try{const parsed=typeof value==='string'?JSON.parse(value):value,valid=new Set(places.map(p=>p.id));return new Set(Array.isArray(parsed)?parsed.filter((id):id is string=>typeof id==='string'&&valid.has(id)):[])}catch{return new Set()}
 }
 export function bearing(from:Point,to:Point){const angle=(Math.atan2(to[0]-from[0],from[1]-to[1])*180/Math.PI+360)%360;return ['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45)%8]}
+

@@ -1,20 +1,21 @@
 import {townscapeOpenings} from './townscape.ts'
+import {regionalStudiesFor} from './regional-studies.ts'
 import * as T from 'three'
 import {architectureFor,facingEdge,facadeOpenings} from './architecture.ts'
 import {districtAt,districtDefinition} from './districts.ts'
 import {center,distSegment,featureSeed,ground,seeded,SpatialIndex,RoadIndex,type Overview,type Point} from './world.ts'
 import {overlaps,type Obstacle} from './collision.ts'
 import type {TilePayload,Lod} from './tiles.ts'
-type Kind='bed'|'fence'|'planter'|'pallet'|'meadow'|'rail'|'board'
+type Kind='bed'|'fence'|'planter'|'pallet'|'meadow'|'rail'|'board'|'regional-board'
 export type Frontage={kind:Kind;x:number;z:number;angle:number;halfX:number;halfZ:number;seed:number;label?:string}
 export function planFrontages(w:Overview,tile:TilePayload,index:SpatialIndex,roads:RoadIndex,props:Obstacle[]=[]){
  const out:Frontage[]=[],b=tile.cellBounds;if(!b||!w.districtField)return out
- const surfaces=new SpatialIndex([...tile.water??[],...tile.parking??[],...tile.parks??[]])
+ const surfaces=new SpatialIndex([...tile.water??[],...tile.parking??[],...tile.parks??[]]),regional=regionalStudiesFor(w).filter(p=>p.point[0]>=b[0]&&p.point[0]<b[2]&&p.point[1]>=b[1]&&p.point[1]<b[3])
  const put=(kind:Kind,x:number,z:number,angle:number,halfX:number,halfZ:number,seed:number,label?:string)=>{
   const c=Math.cos(angle),s=Math.sin(angle),r=Math.hypot(halfX,halfZ),y=ground(w.terrain,x,z)
   if(x-r<b[0]+.4||x+r>b[2]-.4||z-r<b[1]+.4||z+r>b[3]-.4)return false
   if(tile.trees.some(t=>Math.hypot(t[0]-x,t[1]-z)<r+.5)||props.some(p=>overlaps(p,x,z,r+.22))||out.some(p=>overlaps(p,x,z,r+.25)))return false
-  if((w.districtStops??[]).some(p=>Math.hypot(p.point[0]-x,p.point[1]-z)<r+1.2))return false
+  if([...(w.districtStops??[]),...regional].some(p=>Math.hypot(p.point[0]-x,p.point[1]-z)<r+1.2))return false
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=x+c*i*halfX+s*j*halfZ,q=z-s*i*halfX+c*j*halfZ
    if(index.blocked(a,q,.32)||surfaces.blocked(a,q,.35)||roads.clearance(a,q,24)<2.15||Math.abs(ground(w.terrain,a,q)-y)>.37||(tile.rails??[]).some(l=>l.slice(1).some((p,k)=>distSegment(a,q,l[k],p)<2.6)))return false
   }
@@ -23,6 +24,21 @@ export function planFrontages(w:Overview,tile:TilePayload,index:SpatialIndex,roa
  // Reserve trail markers first; avoid blocking the road, footprint or the visitor's viewpoint.
  for(const p of w.districtStops??[]){const [x,z]=p.board,angle=Math.atan2(p.point[0]-x,p.point[1]-z)
   put('board',x,z,angle,.77,.17,featureSeed(x,z,49),districtDefinition(p.kind).label)}
+ // An original interpretive board, placed only where the normal clearance checks succeed.
+ for(const p of regional){const dx=p.focus[0]-p.point[0],dz=p.focus[1]-p.point[1],len=Math.hypot(dx,dz)||1,ux=dx/len,uz=dz/len
+  let placed=false
+  for(const d of [5.5,7,4,9]){for(const off of [2.2,-2.2,3.5,-3.5,0]){const x=p.point[0]+ux*d-uz*off,z=p.point[1]+uz*d+ux*off,angle=Math.atan2(p.point[0]-x,p.point[1]-z)
+   if(put('regional-board',x,z,angle,.77,.17,featureSeed(x,z,759),p.name)){placed=true;break}}
+   if(placed)break
+  }
+  // On bends/bridge approaches look farther along the safe shoulder, never in the road.
+  if(!placed){const nx=p.point[0]-p.anchor[0],nz=p.point[1]-p.anchor[1],l=Math.hypot(nx,nz)||1
+   for(const d of [3.5,5,7]){for(const a of [4,-4,7,-7,10,-10]){const x=p.point[0]+nx/l*d-nz/l*a,z=p.point[1]+nz/l*d+nx/l*a,angle=Math.atan2(p.point[0]-x,p.point[1]-z)
+    if(put('regional-board',x,z,angle,.77,.17,featureSeed(x,z,759),p.name)){placed=true;break}}
+    if(placed)break
+   }
+  }
+ }
  for(const building of tile.buildings){
   if(out.length>=65)break
   const arch=architectureFor(building);if(building.landmark||!['house','industrial','commercial'].includes(arch.kind))continue
@@ -79,12 +95,12 @@ export function buildFrontages(w:Overview,tile:TilePayload,lod:Lod,index:Spatial
    for(const [u,v] of [[-.37,-.19],[.38,.28]]){box(u,.49,v,[.61,.55,.58],0xa8906b);if(near)box(u,.49,v+.30,[.64,.12,.055],0x79634a)}
   }else if(kind==='meadow'){
    for(let i=0;i<(near?9:4);i++){const u=(r()-.5)*a*1.8,v=(r()-.5)*b*1.8,h=.13+r()*.32;item(leaves,u,h*.45,v,[.075,h,.08],r()<.5?0xb0ad72:0x8d9d60,true);if(near&&i%3===0)item(flowers,u,h*.93,v,[.045,.04,.045],0xd9c68c,true)}
-  }else if(kind==='board'){
+  }else if(kind==='board'||kind==='regional-board'){
    for(const u of [-.59,.59])box(u,.71,0,[.10,1.42,.12],0x655239,true)
    box(0,1.22,0,[1.54,.79,.15],0x694f39)
    if(typeof document!=='undefined'){
-    const canvas=document.createElement('canvas');canvas.width=384;canvas.height=192;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#e7d9b8';ctx.fillRect(0,0,384,192);ctx.fillStyle='#314b3a';ctx.fillRect(9,9,366,174);ctx.fillStyle='#e9ca92';ctx.font='bold 21px sans-serif';ctx.fillText('AMHERST / FIELD NOTE',24,42);ctx.fillStyle='#fff3d4';ctx.font='bold 29px Georgia';const words=f.label!.split(' ');ctx.fillText(words.slice(0,-1).join(' '),24,92);ctx.fillText(words.at(-1)!,24,126);ctx.font='17px sans-serif';ctx.fillText('INFERRED CHARACTER',24,160)
-    const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;const mesh=new T.Mesh(new T.PlaneGeometry(1.43,.69),new T.MeshStandardMaterial({map:tex,roughness:.95}));const p=at(0,.081);mesh.material.userData.tileTexture=tex;mesh.position.set(p[0],y+1.22,p[1]);mesh.rotation.y=angle;mesh.name='district-field-note';group.add(mesh)
+    const canvas=document.createElement('canvas');canvas.width=384;canvas.height=192;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#e7d9b8';ctx.fillRect(0,0,384,192);ctx.fillStyle='#314b3a';ctx.fillRect(9,9,366,174);ctx.fillStyle='#e9ca92';ctx.font='bold 21px sans-serif';ctx.fillText(kind==='regional-board'?'AMHERST / REGIONAL STUDY':'AMHERST / FIELD NOTE',24,42);ctx.fillStyle='#fff3d4';ctx.font='bold 25px Georgia';const words=f.label!.split(' '),split=kind==='regional-board'?Math.ceil(words.length/2):words.length-1;ctx.fillText(words.slice(0,split).join(' '),24,92,336);ctx.fillText(words.slice(split).join(' '),24,126,336);ctx.font='17px sans-serif';ctx.fillText(kind==='regional-board'?'INTERPRETIVE VIEWPOINT':'INFERRED CHARACTER',24,160)
+    const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;const mesh=new T.Mesh(new T.PlaneGeometry(1.43,.69),new T.MeshStandardMaterial({map:tex,roughness:.95}));const p=at(0,.081);mesh.material.userData.tileTexture=tex;mesh.position.set(p[0],y+1.22,p[1]);mesh.rotation.y=angle;mesh.name=kind==='regional-board'?'regional-field-note':'district-field-note';group.add(mesh)
    }
   }
   if(kind!=='meadow')obstacles.push({x,z,halfX:a,halfZ:b,angle})
@@ -93,3 +109,4 @@ export function buildFrontages(w:Overview,tile:TilePayload,lod:Lod,index:Spatial
  add('district-frontage-structure',new T.BoxGeometry(1,1,1),boxes,true);add('district-frontage-planting',new T.IcosahedronGeometry(1,0),leaves,false);add('district-frontage-flowers',new T.IcosahedronGeometry(1,0),flowers,false)
  return group
 }
+

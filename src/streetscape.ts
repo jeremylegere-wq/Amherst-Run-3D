@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {ground,distSegment,inPolygon,featureSeed,seeded,type Point,type Overview,SpatialIndex,RoadIndex} from './world.ts'
 import {woodlandAt} from './landscape.ts'
+import {regionalStudiesFor} from './regional-studies.ts'
 import type {TilePayload,Lod} from './tiles.ts'
 type P3=[number,number,number]
 type Prop={x:number;z:number;y:number;angle:number}
@@ -13,6 +14,8 @@ export function planStreetscape(w:Overview,tile:TilePayload,index:SpatialIndex,r
  if(!b)return out
  const waters=tile.water??[],g=(x:number,z:number)=>ground(w.terrain,x,z)
  const fits=(x:number,z:number,pad=.38)=>x>=w.bounds[0]+pad&&x<=w.bounds[2]-pad&&z>=w.bounds[1]+pad&&z<=w.bounds[3]-pad&&!index.blocked(x,z,pad)&&!waters.some(p=>inPolygon(x,z,p.points))
+ // Keep very near, illustrative furniture out of the regional camera sightlines.
+ const viewClear=(x:number,z:number)=>regionalStudiesFor(w).every(s=>{const dx=s.focus[0]-s.point[0],dz=s.focus[1]-s.point[1],n=Math.hypot(dx,dz)||1,far:Point=[s.point[0]+dx/n*Math.min(n,10),s.point[1]+dz/n*Math.min(n,10)];return Math.hypot(x-s.point[0],z-s.point[1])>2.3&&distSegment(x,z,s.point,far)>.85})
  const close=(list:Prop[],x:number,z:number,d:number)=>list.some(p=>Math.hypot(p.x-x,p.z-z)<d)
  const names=new Set<string>()
  const at=(a:Point,ux:number,uz:number,q:number,offset:number):Prop=>{const x=a[0]+ux*q-uz*offset,z=a[1]+uz*q+ux*offset;return {x,z,y:g(x,z),angle:Math.atan2(ux,uz)}}
@@ -24,7 +27,7 @@ export function planStreetscape(w:Overview,tile:TilePayload,index:SpatialIndex,r
    const signOffset=offset-1.0,side=featureSeed(...a,17)%2===0?1:-1
    if(!names.has(road.name)&&out.signs.length<28){
     for(const q of [Math.min(10,len*.28),len*.65]){const p=at(a,ux,uz,q,side*signOffset)
-     if(fits(p.x,p.z)&&roads.clearance(p.x,p.z)>.80&&!close(out.signs,p.x,p.z,9)){out.signs.push({...p,name:road.name});names.add(road.name);break}
+     if(fits(p.x,p.z)&&viewClear(p.x,p.z)&&roads.clearance(p.x,p.z)>.80&&!close(out.signs,p.x,p.z,9)){out.signs.push({...p,name:road.name});names.add(road.name);break}
     }
    }
    // Only two connected supports on one continuous section are used to draw a wire.
@@ -32,7 +35,7 @@ export function planStreetscape(w:Overview,tile:TilePayload,index:SpatialIndex,r
     let last:Prop|undefined
     for(let q=8;q<len-5&&out.poles.length<75;q+=29){
      const p=at(a,ux,uz,q,side*offset)
-     if(!fits(p.x,p.z,.55)||roads.clearance(p.x,p.z)<1.5||close(out.poles,p.x,p.z,14)||close(out.signs,p.x,p.z,2)){last=undefined;continue}
+     if(!fits(p.x,p.z,.55)||!viewClear(p.x,p.z)||roads.clearance(p.x,p.z)<1.5||close(out.poles,p.x,p.z,14)||close(out.signs,p.x,p.z,2)){last=undefined;continue}
      out.poles.push(p)
      if(last&&Math.hypot(last.x-p.x,last.z-p.z)<34)out.spans.push([last,p])
      last=p
@@ -51,8 +54,8 @@ export function planStreetscape(w:Overview,tile:TilePayload,index:SpatialIndex,r
   if(px<b[0]||px>=b[2]||pz<b[1]||pz>=b[3]||woodlandAt(w.terrain,px,pz)||r()>.53||!fits(px,pz)||roads.clearance(px,pz)<2.8||(tile.parking??[]).some(p=>inPolygon(px,pz,p.points)))continue
   out.grass.push({x:px,z:pz,y:g(px,pz),angle:r()*Math.PI*2})
  }
- // Ties follow the actual rail centreline without changing the surveyed rail geometry.
- for(const line of tile.rails??[])for(let i=1;i<line.length;i++){
+ // Legacy snapshots only: regional ties belong exclusively to the M20 global chainage plan.
+ if(w.version!==2)for(const line of tile.rails??[])for(let i=1;i<line.length;i++){
   const a=line[i-1],c=line[i],len=Math.hypot(c[0]-a[0],c[1]-a[1]);if(len<.3)continue
   const ux=(c[0]-a[0])/len,uz=(c[1]-a[1])/len
   for(let q=.5;q<len-.15&&out.sleepers.length<900;q+=.9){const p=at(a,ux,uz,q,0);if(roads.clearance(p.x,p.z)>.65)out.sleepers.push(p)}
@@ -127,3 +130,4 @@ export function buildStreetscape(w:Overview,tile:TilePayload,lod:Lod,index:Spati
  for(const m of [wood,metal,green,paint])if(!group.children.some(o=>o instanceof T.Mesh&&o.material===m))m.dispose()
  return group
 }
+
