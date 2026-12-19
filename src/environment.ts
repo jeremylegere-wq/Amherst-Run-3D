@@ -4,10 +4,10 @@ import {type AtmosphereSample,fogRange} from './atmosphere.ts'
 import type {makeMaterials} from './materials.ts'
 
 export function createSky(){
- const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color()},horizon:{value:new T.Color()},sunDir:{value:new T.Vector3()},cloudAmount:{value:.36},sunGlow:{value:1.},stars:{value:0.},time:{value:0.},wind:{value:.2},night:{value:0.},storm:{value:0.}},vertexShader:`
+ const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color()},horizon:{value:new T.Color()},sunDir:{value:new T.Vector3()},cloudAmount:{value:.36},sunGlow:{value:1.},stars:{value:0.},time:{value:0.},wind:{value:.2},night:{value:0.},storm:{value:0.},richness:{value:0.}},vertexShader:`
  varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
  `,fragmentShader:`
- varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 sunDir;uniform float cloudAmount,sunGlow,stars,time,wind,night,storm;
+ varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 sunDir;uniform float cloudAmount,sunGlow,stars,time,wind,night,storm,richness;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
  float fbm(vec2 p){float v=0.;float a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.05+vec2(1.71,3.14);a*=.48;}return v;}
@@ -32,7 +32,25 @@ export function createSky(){
   c+=sunGlow*(vec3(.46,.24,.09)*pow(s,24.)+vec3(1.5,1.12,.75)*smoothstep(.99976,.99994,s));
   float illuminated=smoothstep(edge+.025,edge+.14,cloud)*(1.-smoothstep(edge+.14,edge+.24,cloud))*pow(s,3.)*sunGlow;
   cloudColor+=vec3(.32,.19,.08)*illuminated*(1.-storm*.75);
-  c=mix(c,cloudColor,mask*.87);
+  if(richness>.5){
+   // A thicker cumulus layer with directionally shaded, fractal edges and an independent high deck.
+   vec2 q=d.xz/(max(d.y,0.)+.12)*2.8+vec2(24.2,11.4)+vec2(.025,.011)*time*wind;
+   float density=fbm(q+vec2(fbm(q*.61),fbm(q*.61+11.))*1.65);
+   float threshold=mix(.59,.27,cloudAmount);
+   float cover=smoothstep(threshold,threshold+.115,density)*smoothstep(.005,.11,d.y);
+   vec2 ldir=normalize(sd.xz+vec2(.0001,.0001));float lit=fbm(q+ldir*.24);
+   float thickness=smoothstep(threshold+.02,threshold+.25,density);
+   float sunlit=clamp(.52+(density-lit)*3.3,0.,1.);
+   vec3 shade=mix(vec3(.28,.36,.46),vec3(.47,.52,.57),sunlit);
+   vec3 sunlight=mix(vec3(.69,.81,.95),vec3(1.40,1.34,1.20),sunlit);
+   vec3 clouds=mix(sunlight,shade,thickness*.78);
+   clouds=mix(clouds,vec3(.25,.29,.35)*(1.-thickness*.55),storm*.75);
+   clouds=mix(clouds,vec3(.025,.038,.065)*(1.-thickness*.4),night*.94);
+   clouds=mix(horizon,clouds,smoothstep(.02,.27,d.y));
+   c=mix(c,clouds,cover*.96);
+   float cirrus=fbm(d.xz/(max(d.y,0.)+.22)*vec2(12.,6.)+vec2(7.4,26.3))*smoothstep(.04,.28,d.y);
+   c=mix(c,mix(horizon,vec3(.84,.89,.94),.73),smoothstep(.69,.87,cirrus)*.24*(1.-night)*(1.-storm));
+  }else c=mix(c,cloudColor,mask*.87);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

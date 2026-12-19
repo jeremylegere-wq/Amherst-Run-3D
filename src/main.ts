@@ -1,3 +1,4 @@
+import {GroundDetail} from './ground-detail.ts'
 import {bridgeStudy} from './infrastructure.ts'
 import {activityProfile} from './activity-profile.ts'
 import {ParkingLife,planParking,parkingFootprint,parkingStudy} from './parking-life.ts'
@@ -50,6 +51,7 @@ async function boot(){
  const moon=new T.DirectionalLight(0xa9c5ff,.15),ambient=new T.HemisphereLight(0xc4d8e5,0x6d6655,1.4);scene.add(ambient,moon)
  const materials=makeMaterials(),index=new SpatialIndex(world.buildings),waterIndex=new SpatialIndex(world.water),obstacles=new ObstacleIndex()
  const register=(group:T.Group)=>{const props:Obstacle[]=[];group.traverse(o=>{if(Array.isArray(o.userData.obstacles))props.push(...o.userData.obstacles)});obstacles.set(group,props)}
+ const groundDetail=new GroundDetail(world);scene.add(groundDetail.mesh)
  const baseWorld=buildBase(world,materials,index);scene.add(baseWorld);register(baseWorld);const audio=new AmbientAudio(),roadIndex=new RoadIndex(world.roads),regional=regionalLandmarks(world);scene.add(regional.group)
  const inside=(x:number,z:number)=>x>world.bounds[0]+2&&x<world.bounds[2]-2&&z>world.bounds[1]+2&&z<world.bounds[3]-2
  const staticBlocked=(x:number,z:number,r=.30)=>!inside(x,z)||index.blocked(x,z,r)||obstacles.blocked(x,z,r)||(waterIndex.blocked(x,z,r)&&!roadIndex.blocked(x,z))
@@ -68,7 +70,7 @@ async function boot(){
   attach:(group)=>{sectors.add(group);register(group)},
   dispose:(group)=>{obstacles.remove(group);disposeTile(group,materials)}
  },4,2,24)
- window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
+ window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose();groundDetail.dispose()}});document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
  const keys=new Set<string>(),pos=new T.Vector3(),routeNetwork=new RouteNetwork(world.roads),places=buildGuide(world,routeNetwork),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity,lastShadowExtent=0,lastShadowQuality="",lastShadowEnabled=false,lastShadowAltitude=-1
@@ -333,7 +335,12 @@ async function boot(){
  }
  if(!ready&&(stats.nearReady===stats.nearWanted&&stats.nearReady>0||now-bootTime>12000)){ready=true;loading.hidden=true;intro.hidden=false;mini.hidden=false}
  if(!ready)el('loadtext').textContent=`Streaming nearby streets · ${stats.nearReady}/${stats.nearWanted} detailed sectors${stats.errors?' · retrying':''}`
- if(forceAtmosphere||(atmosphereDirty&&now-lastAtmosphere>=67)){sample=sampleAtmosphere(hour,latitude,climate);applyAtmosphere(sample,sky,sun,moon,ambient,scene,materials,flyY,mode==='aerial');lastAtmosphere=now;atmosphereDirty=false;forceAtmosphere=false;dirty=true}
+ if(forceAtmosphere||(atmosphereDirty&&now-lastAtmosphere>=67)){sample=sampleAtmosphere(hour,latitude,climate);applyAtmosphere(sample,sky,sun,moon,ambient,scene,materials,flyY,mode==='aerial');const fidelity=style==='fidelity';sky.material.uniforms.richness.value=fidelity?1:0;renderer.toneMapping=fidelity?T.AgXToneMapping:T.ACESFilmicToneMapping;renderer.toneMappingExposure=fidelity?1.12:1.06
+ if(fidelity){const daylight=1-sample.night;sun.intensity*=1+.10*daylight;ambient.intensity*=1-.28*daylight;scene.environmentIntensity*=.89;materials.grass.color.setHex(0x778b54);sky.material.uniforms.top.value.lerp(new T.Color(0x367fb8),.40*daylight*(1-climate.haze));sky.material.uniforms.horizon.value.lerp(new T.Color(0xadcfe0),.16*daylight*(1-climate.haze))}
+ else materials.grass.color.setHex(0x829360)
+ if(materials.water.userData.skyTint)materials.water.userData.skyTint.value.copy(sample.horizon);if(materials.glass.userData.daylight)materials.glass.userData.daylight.value=1-sample.night;if(materials.water.userData.fidelity)materials.water.userData.fidelity.value=fidelity?1:0
+ lastAtmosphere=now;atmosphereDirty=false;forceAtmosphere=false;dirty=true}
+ if(groundDetail.update(pos.x,pos.z,Math.max(0,pos.y-g(pos.x,pos.z)),quality,style==='fidelity',motionTime,climate.wind))dirty=true;canvas.dataset.grassTufts=String(groundDetail.mesh.visible?groundDetail.mesh.count:0)
  regional.update(motionTime);animateEnvironment(sample,motionTime,sky,rain,materials,pos,mode==='aerial')
  activeLamps=streetlights.update(x,z,sample.night,mode==='aerial')
  const shadowAltitude=mode==='aerial'?Math.max(0,pos.y-g(pos.x,pos.z)):0,shadowView=mode==='aerial',sunShadows=sample.intensity>.18&&(!shadowView||shadowAltitude<390)

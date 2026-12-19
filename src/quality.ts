@@ -1,6 +1,7 @@
-export type RenderQuality='high'|'balanced'|'economy'
-export const renderQuality=(value:unknown):RenderQuality=>value==='economy'||value==='balanced'||value==='high'?value:'high'
+export type RenderQuality='ultra'|'high'|'balanced'|'economy'
+export const renderQuality=(value:unknown):RenderQuality=>value==='ultra'||value==='economy'||value==='balanced'||value==='high'?value:'high'
 export const QUALITY={
+ ultra:{pixelRatio:2,scale:1,shadows:4096,msaa:8},
  high:{pixelRatio:1.6,scale:1,shadows:2048,msaa:4},
  balanced:{pixelRatio:1.25,scale:.85,shadows:1536,msaa:2},
  economy:{pixelRatio:1,scale:.7,shadows:1024,msaa:0}
@@ -13,3 +14,4 @@ export function qualityPixelRatio(device:number,q:RenderQuality){
 export function chooseSamples(supported:number[],q:RenderQuality){
  return Math.max(0,...supported.filter(n=>Number.isFinite(n)&&n<=QUALITY[q].msaa&&n>=0))
 }
+

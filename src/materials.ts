@@ -1,8 +1,9 @@
 import {createStorefrontMaterials,createHouseWindowMaterial} from './storefront-art.ts'
 import * as T from 'three'
 import { seeded } from './world.ts'
+import {foliageTexture} from './fidelity-foliage.ts'
 type Kind='bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
-const SIZE=256
+const SIZE=512
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
 function textureSet(kind:Kind){
@@ -10,29 +11,29 @@ function textureSet(kind:Kind){
  const canvases=Array.from({length:3},()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return c})
  const images=canvases.map(c=>c.getContext('2d')!.createImageData(SIZE,SIZE))
  const noise=(x:number,y:number,f:number)=>{const a=x/SIZE*f,b=y/SIZE*f,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,sm=(t:number)=>t*t*(3-2*t),at=(i:number,j:number)=>cells[((i%f+f)%f)+((j%f+f)%f)*32];return T.MathUtils.lerp(T.MathUtils.lerp(at(i,j),at(i+1,j),sm(u)),T.MathUtils.lerp(at(i,j+1),at(i+1,j+1),sm(u)),sm(v))}
- const masonry=kind==='sandstone'||kind==='brick', cols=kind==='brick'?8:5,rows=kind==='brick'?24:8
+ const masonry=kind==='sandstone'||kind==='brick', cols=kind==='brick'?10:6,rows=kind==='brick'?30:9
  const stone=Array.from({length:cols*rows},()=>rand())
  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
-  const fine=rand()-.5, coarse=noise(x,y,8)-.5, large=noise(x,y,4)-.5
+  const fine=rand()-.5, coarse=noise(x,y,8)-.5, large=noise(x,y,4)-.5, dx=x*256/SIZE,dy=y*256/SIZE
   let shade=204+fine*18+coarse*23+large*16,height=137+fine*24+coarse*18,rough=237, tint=[1,1,1]
   if(masonry){
    const row=Math.floor(y/SIZE*rows), xx=x/SIZE*cols+(row%2)*.5, col=Math.floor(xx)%cols, ry=(y/SIZE*rows)%1,rx=xx%1, mortar=Math.min(rx,1-rx)<.025||Math.min(ry,1-ry)<(kind==='brick'?.075:.034)
    const variation=stone[row*cols+col]-.5
    if(mortar){shade=(kind==='brick'?144:164)+fine*14; height=65+fine*12; tint=[1.06,1.03,.99]}
-   else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=214+variation*(kind==='brick'?49:29)+coarse*(kind==='brick'?23:46)+fine*27+bevel*12;height=127+bevel*52+coarse*43+fine*25;tint=[1.03+variation*.035,1,.96-variation*.03]}
-  }else if(kind==='grass'){shade=198+large*18+coarse*18+fine*42;height=125+fine*20+coarse*15;tint=[1.03,1.04,.94]}
-  else if(kind==='asphalt'){const aggregate=noise(x,y,32)-.5;shade=183+fine*37+coarse*23+large*17+(aggregate>.22?19:aggregate<-.22?-15:0);height=125+fine*29+aggregate*45;rough=243+aggregate*9}
+   else {const bevel=Math.min(1,Math.min(rx,1-rx)*15,Math.min(ry,1-ry)*11);shade=214+variation*(kind==='brick'?49:29)+coarse*(kind==='brick'?23:46)+fine*27+bevel*12;height=122+bevel*61+coarse*43+fine*30;tint=[1.03+variation*.035,1,.96-variation*.03]}
+  }else if(kind==='grass'){const fleck=noise(x,y,32)-.5,earth=Math.max(0,noise(x,y,16)-.61)*2.6,blade=Math.sin(dx*2.6+dy*.8+coarse*10);shade=192+large*32+coarse*34+fine*44+fleck*37+blade*5;height=122+fine*42+fleck*40+blade*13;rough=240+fleck*12;tint=[1.015+earth*.09,1.03-earth*.19,.91-earth*.07]}
+  else if(kind==='asphalt'){const aggregate=noise(x,y,32)-.5,stone=fine>.27?1:fine<-.31?-1:0;shade=167+fine*45+coarse*28+large*19+aggregate*37+stone*23;height=125+fine*42+aggregate*38+stone*16;rough=223+aggregate*15+fine*13}
   else if(kind==='gravel'){const grain=noise(x,y,32),stone=grain>.58||fine>.32;shade=stone?209+fine*44:162+coarse*31+large*22;height=stone?168+fine*38:105+fine*20;rough=247;tint=[1.03,1,.94]}
   else if(kind==='sidewalk'){const seam=Math.min(y,SIZE-1-y)<2,bevel=Math.min(y,SIZE-1-y)<5;shade=seam?164+fine*13:218+fine*16+coarse*17+(bevel?-11:0);height=seam?68:bevel?118:139+fine*20;rough=232;tint=[1.015,1,.97]}
   else if(kind==='concrete'){shade=215+fine*19+coarse*19;const seam=x<1||y<1;shade-=seam?25:0;height=seam?42:135+fine*25;rough=232}
   else if(kind==='foliage'){const patch=noise(x,y,16),fleck=noise(x,y,32),leaf=noise(x*1.0,y*.72+fine*8,32);shade=190+patch*39+fleck*25+coarse*22+fine*19+(leaf>.68?17:leaf<.28?-18:0);height=108+patch*37+fleck*30+leaf*20;rough=244;tint=[1.02,1.035,.96]}
   else if(kind==='bark'){const fineRidge=noise(x,y,32),grain=noise(x,y,8),ridge=Math.sin(x/SIZE*Math.PI*28+(grain-.5)*2.1+Math.sin(y/SIZE*Math.PI*4)*.42);shade=190+ridge*28+(fineRidge-.5)*43+coarse*21+fine*31;height=126+ridge*39+fineRidge*28;rough=247;tint=[1.04,1,.94]}
   else if(kind==='stucco'){shade=219+fine*26+coarse*18+large*9;height=135+fine*32+coarse*12;rough=246}
-  else if(kind==='metalSiding'){const rib=x%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
-  else if(kind==='siding'){const joint=y%16,grain=noise(x*.20,y,32)-.5;shade=218+fine*12+coarse*19+grain*16-(joint===0?65:joint===1?28:0);height=joint===0?60:115+joint*5+fine*8+grain*13;rough=216}
-  else if(kind==='roofMetal'){const rib=x%64,fold=Math.min(rib,64-rib);shade=214+fine*14+large*20-(fold<3?43:0)+(fold===3?18:0);height=fold<2?72:fold===3?192:138+fine*8;rough=185+large*17;tint=[.99,1,1.025]}
-  else if(kind==='roofMembrane'){const seam=Math.min(x%128,y%64)<2;shade=202+fine*38+coarse*32+large*24-(seam?23:0);height=seam?105:136+fine*28;rough=247;tint=[1.02,1,.97]}
-  else if(kind==='roof'){const row=Math.floor(y/16),rx=(x+(row%2)*16)%32,ry=y%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
+  else if(kind==='metalSiding'){const rib=dx%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
+  else if(kind==='siding'){const joint=Math.floor(dy)%16,grain=noise(x*.20,y,32)-.5;shade=218+fine*12+coarse*19+grain*16-(joint===0?65:joint===1?28:0);height=joint===0?60:115+joint*5+fine*8+grain*13;rough=216}
+  else if(kind==='roofMetal'){const rib=dx%64,fold=Math.min(rib,64-rib);shade=214+fine*14+large*20-(fold<3?43:0)+(fold===3?18:0);height=fold<2?72:fold===3?192:138+fine*8;rough=185+large*17;tint=[.99,1,1.025]}
+  else if(kind==='roofMembrane'){const seam=Math.min(dx%128,dy%64)<2;shade=202+fine*38+coarse*32+large*24-(seam?23:0);height=seam?105:136+fine*28;rough=247;tint=[1.02,1,.97]}
+  else if(kind==='roof'){const row=Math.floor(dy/16),rx=Math.floor(dx+(row%2)*16)%32,ry=Math.floor(dy)%16;shade=195+fine*32+coarse*25-((rx===0||ry===0)?45:0);height=ry===0||rx===0?58:145+ry*2+fine*20;rough=240}
   const k=(y*SIZE+x)*4;for(let j=0;j<3;j++){images[0].data[k+j]=clamp(shade*tint[j]);images[1].data[k+j]=clamp(height);images[2].data[k+j]=clamp(rough+fine*9)}for(const im of images)im.data[k+3]=255
  }
  return canvases.map((c,i)=>{c.getContext('2d')!.putImageData(images[i],0,0);const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=i===0?T.SRGBColorSpace:T.NoColorSpace;tex.anisotropy=8;return tex})
@@ -80,13 +81,16 @@ export function makeMaterials(){
   #ifdef USE_MAP
    vec2 regionalUV=mat2(.8,.6,-.6,.8)*vMapUv*${scale.toFixed(4)}+vec2(.173,.627);
    float regionalGrain=dot(texture2D(map,regionalUV).rgb,vec3(.299,.587,.114));
-   diffuseColor.rgb*=1.0+${amount.toFixed(3)}*(regionalGrain-.43);
+   float microGrain=dot(texture2D(map,vMapUv*5.7+vec2(.16,.42)).rgb,vec3(.299,.587,.114));
+   diffuseColor.rgb*=1.0+${amount.toFixed(3)}*(regionalGrain-.43)+.18*(microGrain-.48);
   #endif`)}
   m.customProgramCacheKey=()=> 'amherst-multiscale-'+amount+'-'+scale;return m
  }
  const plain=(color:number,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
  const foliage=material('foliage',0xffffff,false,.034),windTime={value:0},windStrength={value:.27},leafLight={value:.06}
- const leafCards=new T.MeshStandardMaterial({map:leafSilhouetteTexture(),color:0xffffff,roughness:.96,side:T.DoubleSide,alphaTest:.48})
+ const leafCards=new T.MeshStandardMaterial({map:foliageTexture('broadleaf'),color:0xffffff,roughness:.94,side:T.DoubleSide,alphaTest:.42})
+ const canopyLeaves=new T.MeshStandardMaterial({map:leafCards.map,color:0xffffff,roughness:.87,side:T.DoubleSide,alphaTest:.38,alphaToCoverage:true})
+ const needleLeaves=new T.MeshStandardMaterial({map:foliageTexture('conifer'),color:0xffffff,roughness:.94,side:T.DoubleSide,alphaTest:.36,alphaToCoverage:true})
  const treeContact=new T.MeshBasicMaterial({map:contactTexture(),color:0x273321,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1})
  const foliageShader=(m:T.MeshStandardMaterial,key:string)=>{
   m.userData.windTime=windTime;m.userData.windStrength=windStrength;m.userData.leafLight=leafLight
@@ -104,12 +108,31 @@ export function makeMaterials(){
   `)}
   m.customProgramCacheKey=()=>key
  }
- foliageShader(foliage,'amherst-foliage-wind-v2');foliageShader(leafCards,'amherst-leaf-silhouette-v1')
+ foliageShader(foliage,'amherst-foliage-wind-v2');foliageShader(leafCards,'amherst-leaf-silhouette-v1');foliageShader(canopyLeaves,'amherst-canopy-shell-v1');foliageShader(needleLeaves,'amherst-needle-boughs-v1')
  const bark=material('bark',0xffffff,false,.048)
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
- const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.55,.55)
- const displayGlass=plain(0xffffff,.28,.23);displayGlass.map=shopGlassTexture()
- return {...createStorefrontMaterials(),houseWindow:createHouseWindowMaterial(),foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x829360,true,.032),.72,.123),asphalt:varied(material('asphalt',0x666567,true,.031),.55,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass:plain(0x435258,.22,.2),frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ const water=plain(0x436e77,.23,.25);water.normalMap=waterNormals();water.normalScale.set(.65,.65)
+ const skyTint={value:new T.Color(0xa5c4d5)},waterFidelity={value:0}
+ water.userData.skyTint=skyTint;water.userData.fidelity=waterFidelity
+ water.onBeforeCompile=s=>{s.uniforms.skyTint=skyTint;s.uniforms.waterFidelity=waterFidelity;s.fragmentShader='uniform vec3 skyTint; uniform float waterFidelity;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`if(waterFidelity>.5){float fresnel=.035+.70*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),4.);outgoingLight=mix(outgoingLight,skyTint*.82,fresnel);}\n#include <opaque_fragment>`)}
+ water.customProgramCacheKey=()=> 'amherst-water-fresnel-v1'
+ const displayGlass=plain(0xffffff,.22,.23);displayGlass.map=shopGlassTexture()
+ const storefront=createStorefrontMaterials(),houseWindow=createHouseWindowMaterial(),glass=plain(0x435258,.17,.18),daylight={value:1}
+ glass.userData.daylight=daylight
+ const glazed=(m:T.MeshStandardMaterial,strength:number)=>{
+  m.onBeforeCompile=s=>{s.uniforms.skyTint=skyTint;s.uniforms.waterFidelity=waterFidelity;s.uniforms.glassDay=daylight
+   s.fragmentShader='uniform vec3 skyTint; uniform float waterFidelity; uniform float glassDay;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`if(waterFidelity>.5){
+    vec3 v=normalize(vViewPosition),ray=inverseTransformDirection(reflect(-v,normal),viewMatrix);
+    float sky= smoothstep(-.18,.65,ray.y),fresnel=.25+.75*pow(1.-max(dot(normal,v),0.),4.);
+    vec3 reflected=mix(skyTint*.37,skyTint*1.15,sky);
+    float band=smoothstep(.44,.47,ray.y)*(1.-smoothstep(.47,.51,ray.y));
+    reflected+=band*.12*skyTint;
+    outgoingLight=mix(outgoingLight,reflected,${strength.toFixed(3)}*fresnel*(.15+.85*glassDay));
+   }\n#include <opaque_fragment>`)}
+  m.customProgramCacheKey=()=> 'amherst-glazing-v1-'+strength
+ }
+ glazed(glass,.63);glazed(houseWindow,.35);glazed(displayGlass,.32);glazed(storefront.shopWindow,.22)
+ return {...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }
 

@@ -1,10 +1,12 @@
 # Amherst Run 3D
 
-**Milestone 21 — Expanded exploration and regional stories (v0.21.0)**
+**Milestone 22 — High Fidelity rendering (v0.22.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
 ## Current development preview
+
+**High Fidelity** is the new default visual style for fresh sessions. A richer atmospheric sky, directional cloud shading, filmic highlight roll-off, two-ring depth-aware contact shading, higher-resolution procedural material maps, sky-aware glazing/water highlights, layered broadleaf and evergreen foliage and a dense camera-local grass layer replace the flatter look of earlier previews. Select High Fidelity from Visual Style and **Ultra** from Atmosphere → Render quality for 4096² local shadows and the highest supported multisampling. High, Balanced and Economy retain reduced costs; existing Natural, Cinematic and Retro 2000 styles remain available. Source roads, height data, tree anchors, footprint geometry and all exploration remain unchanged. See [HIGH_FIDELITY.md](HIGH_FIDELITY.md).
 
 The field guide now contains **31 places**, including six new regional studies anchored to the inherited turbine and welcome markers, mapped water outlines, the inferred woodland district and bridge-tagged Nappan Road. Five original interpretive boards fit the source terrain and clearance checks; the welcome outlook remains marker-free. Select **Regional studies** in the guide to inspect source notes, observations and road names, plan a route or visit a viewpoint directly. Regional map diamonds show the new destinations, visited studies become rings and progress persists locally. Three new connected journeys — Western horizon, Waterside roads and Southern roads and woodland — complement the original three. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
 
@@ -307,10 +309,13 @@ The first build fetches and caches them, subsequent builds use the verified loca
 19. **M19: World presentation and local material craft** — implemented v0.19.0. Six storefront styles, original shared display and sign atlases, residential glazing and subtle wall-base/weathering gradients. See [LOCAL_MATERIAL_CRAFT.md](LOCAL_MATERIAL_CRAFT.md).
 20. **M20: Geographic continuity and detailed infrastructure** — implemented v0.20.0. Source-stationed sleepers, ballast, rail crossing approaches and bridge-tag-driven guardrails; new infrastructure viewpoint. See [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 21. **M21: Expanded exploration and regional stories** — implemented v0.21.0. Six source-linked regional studies with notes, five illustrative field boards, regional map markers and three additional connected journeys. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
-22. **M22: World polish and usability** — refine exploration controls, navigation readability, photo framing, accessibility, loading and performance diagnostics.
-23. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
+22. **M22: High Fidelity rendering** — implemented v0.22.0. Original foliage layers, grass detail, richer sky, filmscape shading, high-resolution materials and Ultra quality. See [HIGH_FIDELITY.md](HIGH_FIDELITY.md).
+23. **M23: Architectural realism and cinematic scene composition** — refined facade materials, more convincing street-level architectural details and landmark modeling; continue improving realistic visuals and scene lighting.
+24. **Optional historical editions** — add separate dated layers using reliable local archives; never represent inferred historical geometry as measured.
 
 ### Known limitations
+
+High Fidelity is an original real-time raster-rendered reconstruction, not photogrammetry or a ray-traced simulation. Sky-aware water/glazing highlights and contact shading are approximations; trees, grass and layered materials are artistic procedural interpretations. Ultra requires a capable graphics device; physical hardware frame rates have not been benchmarked.
 
 Regional studies are generated roadside outlooks in the digital world, not verified public access points, historical interpretations, actual signage or current facility information. The source-derived road graph is for simulation only. The inferred woodland district is not a botanical or legal land-use survey.
 
