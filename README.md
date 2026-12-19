@@ -8,6 +8,12 @@ An independent, immersive, GPU-rendered exploration project based on Amherst, No
 
 **High Fidelity** is the new default visual style for fresh sessions. A richer atmospheric sky, directional cloud shading, filmic highlight roll-off, two-ring depth-aware contact shading, higher-resolution procedural material maps, sky-aware glazing/water highlights, layered broadleaf and evergreen foliage and a dense camera-local grass layer replace the flatter look of earlier previews. Select High Fidelity from Visual Style and **Ultra** from Atmosphere → Render quality for 4096² local shadows and the highest supported multisampling. High, Balanced and Economy retain reduced costs; existing Natural, Cinematic and Retro 2000 styles remain available. Source roads, height data, tree anchors, footprint geometry and all exploration remain unchanged. See [HIGH_FIDELITY.md](HIGH_FIDELITY.md).
 
+Actual v0.22.0 WebGL captures:
+
+![High Fidelity woodland scene with original foliage, grass detail and atmospheric lighting](docs/m22-woodland.jpg)
+
+[High Fidelity storefront](docs/m22-shop.jpg) · [Ultra sunset](docs/m22-golden.jpg) · [Water outlook](docs/m22-water.jpg) · [Retro mode regression](docs/m22-retro.jpg) · [Previous woodland view](docs/m21-woodland.jpg)
+
 The field guide now contains **31 places**, including six new regional studies anchored to the inherited turbine and welcome markers, mapped water outlines, the inferred woodland district and bridge-tagged Nappan Road. Five original interpretive boards fit the source terrain and clearance checks; the welcome outlook remains marker-free. Select **Regional studies** in the guide to inspect source notes, observations and road names, plan a route or visit a viewpoint directly. Regional map diamonds show the new destinations, visited studies become rings and progress persists locally. Three new connected journeys — Western horizon, Waterside roads and Southern roads and woodland — complement the original three. See [REGIONAL_EXPLORATION.md](REGIONAL_EXPLORATION.md).
 
 Actual v0.21.0 WebGL captures:

@@ -18,6 +18,19 @@ The visual direction now prioritises convincing lighting, material texture and s
 
 ## Reproducibility and validation
 
-Five additional regression tests cover foliage envelope and geometry validity, deterministic bounded terrain grass and exclusion rules, reuse/disposal of the local patch, Ultra sample/shadow limits and near-only tree spray rendering. The existing 115 tests continue to run, with presentation assertions updated for the new four-style choice. All 120 automated tests, TypeScript typechecking and Vite compilation passed. The existing Vite large-chunk warning persists. Hardware GPU frame rates, resource usage at 1440p, and mobile graphics performance are not measured; the new High Fidelity/Ultra options are intentionally more demanding.
+Five additional regression tests cover foliage envelope and geometry validity, deterministic bounded terrain grass and exclusion rules, reuse/disposal of the local patch, Ultra sample/shadow limits and near-only tree spray rendering. The existing 115 tests continue to run, with presentation assertions updated for the new four-style choice. All 120 automated tests, TypeScript typechecking and Vite compilation passed. The existing Vite large-chunk warning persists. Headless Chromium with software WebGL completed the woodland (5,595 active tufts), storefront, Ultra sunset, water and Retro style-switch captures without browser errors. The final images were visually inspected; the first capture identified unwanted opaque evergreen cores and a flat glass response, removed/refined in the final version. Hardware GPU frame rates, resource usage at 1440p, and mobile graphics performance are not measured; the new High Fidelity/Ultra options are intentionally more demanding.
 
 The source data, collision, field guide, saved discoveries, route graph, district classifications, and all previously implemented landmarks are maintained.
+
+## Actual engine captures
+
+The following are resized JPEGs of the browser rendering, not concept art. The earlier woodland capture was made at a different render preset.
+
+| Scene | Capture |
+|---|---|
+| Woodland before | [v0.21.0](docs/m21-woodland.jpg) |
+| Woodland after | [High Fidelity](docs/m22-woodland.jpg) |
+| Downtown storefront | [High Fidelity](docs/m22-shop.jpg) |
+| Downtown sunset | [Ultra](docs/m22-golden.jpg) |
+| Water outlook | [High Fidelity](docs/m22-water.jpg) |
+| Retained retro mode | [Retro 2000](docs/m22-retro.jpg) |
