@@ -1,3 +1,4 @@
+import {treeImpostorMaterial} from './mobile-performance.ts'
 import {createStorefrontMaterials,createHouseWindowMaterial} from './storefront-art.ts'
 import * as T from 'three'
 import { seeded } from './world.ts'
@@ -6,7 +7,8 @@ type Kind='bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'b
 const SIZE=512
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
-function textureSet(kind:Kind){
+function textureSet(kind:Kind,size=SIZE){
+ const SIZE=size
  const rand=seeded(1974+kind.length*41), cells=Array.from({length:32*32},()=>rand())
  const canvases=Array.from({length:3},()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return c})
  const images=canvases.map(c=>c.getContext('2d')!.createImageData(SIZE,SIZE))
@@ -72,11 +74,12 @@ function shopGlassTexture(){
  g.fillStyle='#aabcb329';g.fillRect(0,15,128,6);g.fillRect(0,43,128,3);g.beginPath();g.moveTo(4,0);g.lineTo(27,0);g.lineTo(90,128);g.lineTo(76,128);g.closePath();g.fill()
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex
 }
-export function makeMaterials(){
+export function makeMaterials(mobile=false){
  const maps=new Map<Kind,T.Texture[]>()
- const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap,roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
+ const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind,mobile?256:512));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap:mobile?null:bumpMap,roughnessMap:mobile?null:roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
  // A second rotated, lower-frequency sample breaks the obvious five-metre repeat.
  const varied=(m:T.MeshStandardMaterial,amount:number,scale:number)=>{
+  if(mobile)return m
   m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   #ifdef USE_MAP
    vec2 regionalUV=mat2(.8,.6,-.6,.8)*vMapUv*${scale.toFixed(4)}+vec2(.173,.627);
@@ -133,6 +136,6 @@ export function makeMaterials(){
   m.customProgramCacheKey=()=> 'amherst-glazing-v1-'+strength
  }
  glazed(glass,.63);glazed(houseWindow,.35);glazed(displayGlass,.32);glazed(storefront.shopWindow,.22)
- return {...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {mobileBroadTree:mobile?treeImpostorMaterial(false):leafCards,mobileNeedleTree:mobile?treeImpostorMaterial(true):needleLeaves,...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }
 

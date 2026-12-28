@@ -33,6 +33,8 @@ export class AmbientAudio{
  private rng=seeded(148)
  private lastWalk=0
  private footRemainder=0
+ private trafficVoices:number
+ constructor(trafficVoices=TRAFFIC_VOICES){this.trafficVoices=trafficVoices}
  get playing(){return this.enabled&&this.context?.state==='running'}
  get voiceCount(){return this.voices.filter(v=>v.id!==null).length}
  async toggle(){
@@ -45,7 +47,7 @@ export class AmbientAudio{
     for(let i=0;i<frames;i++)data[i]=(r()*2-1)*(.85+.15*Math.sin(i/frames*Math.PI*2))
     const loop=(type:BiquadFilterType,hz:number)=>{const src=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();src.buffer=noise;src.loop=true;filter.type=type;filter.frequency.value=hz;filter.Q.value=.3;gain.gain.value=0;src.connect(filter);filter.connect(gain);gain.connect(master);src.start();return gain}
     this.wind=loop('lowpass',330);this.rain=loop('highpass',1750)
-    for(let i=0;i<TRAFFIC_VOICES+1;i++){
+    for(let i=0;i<this.trafficVoices+1;i++){
      const fundamental=context.createOscillator(),harmonic=context.createOscillator(),harmonicGain=context.createGain(),filter=context.createBiquadFilter(),gain=context.createGain(),pan=context.createStereoPanner()
      fundamental.type='triangle';fundamental.frequency.value=35;harmonic.type='sawtooth';harmonic.frequency.value=70;harmonicGain.gain.value=.13;filter.type='lowpass';filter.frequency.value=180;filter.Q.value=.55;gain.gain.value=0
      fundamental.connect(filter);harmonic.connect(harmonicGain);harmonicGain.connect(filter);filter.connect(gain);gain.connect(pan);pan.connect(master);fundamental.start();harmonic.start()

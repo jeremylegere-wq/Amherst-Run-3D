@@ -10,3 +10,7 @@ public/world/tiles/
 
 # Reproducible offline model exports
 artifacts/landmarks/
+android/build/
+*.jks
+*.keystore
+*.apk.idsig

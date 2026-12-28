@@ -30,7 +30,8 @@ export class ChunkManager<Mesh>{
  private cacheBudget:number
  private view?:{x:number;z:number;altitude:number;mode:ViewMode}
  private ordered:State<Mesh>[]=[]
- constructor(descriptors:TileDescriptor[],ops:Ops<Mesh>,maxFetch=4,maxBuild=2,cacheLimit=0,cacheBudget=180000){this.cacheLimit=cacheLimit;this.cacheBudget=cacheBudget;this.ops=ops;this.maxFetch=maxFetch;this.maxBuild=maxBuild;this.states=descriptors.map(desc=>({desc,target:null,lod:null,failures:0,retryAt:0}))}
+ private selectLod:typeof desiredLod
+ constructor(descriptors:TileDescriptor[],ops:Ops<Mesh>,maxFetch=4,maxBuild=2,cacheLimit=0,cacheBudget=180000,selectLod=desiredLod){this.selectLod=selectLod;this.cacheLimit=cacheLimit;this.cacheBudget=cacheBudget;this.ops=ops;this.maxFetch=maxFetch;this.maxBuild=maxBuild;this.states=descriptors.map(desc=>({desc,target:null,lod:null,failures:0,retryAt:0}))}
  private remember(p:TilePayload){
   if(this.cacheLimit<=0)return
   const weight=p.trees.length*3+p.buildings.reduce((n,b)=>n+b.points.length*2+14,0)+(p.roads??[]).reduce((n,r)=>n+r.points.length*2+8,0)+[...(p.parks??[]),...(p.parking??[]),...(p.water??[])].reduce((n,r)=>n+r.points.length*2+4,0)+(p.rails??[]).reduce((n,l)=>n+l.length*2,0)+(p.parkPaths?.length??0)*10+(p.parkNodes?.length??0)*8+(p.marks?.length??0)*6+100
@@ -54,7 +55,7 @@ export class ChunkManager<Mesh>{
   // Otherwise a small full cache can discard exactly the sector the player is revisiting.
   const leaving:State<Mesh>[]=[]
   for(const s of this.states){
-   s.target=desiredLod(s.desc,x,z,altitude,mode,s.target)
+   s.target=this.selectLod(s.desc,x,z,altitude,mode,s.target)
    if(s.target!==null){if(!s.payload&&!s.controller){const cached=this.recall(s.desc.id);if(cached)s.payload=cached}continue}
    if(s.payload||s.mesh!==undefined||s.controller||s.failures)leaving.push(s)
   }

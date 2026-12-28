@@ -91,3 +91,18 @@
 #field-guide #guide-source{font-size:11px}
 #field-guide .guide-detail .guide-actions{padding-top:8px}
 @media(max-width:650px){#field-guide{max-height:calc(100dvh - 16px);padding:12px}#field-guide .guide-heading h2{font-size:23px}}
+/* Phone APK: landscape HUD and primary controls remain reachable in a short viewport. */
+.mobile-profile #scene{touch-action:none}
+.mobile-profile .touch button{min-width:48px;min-height:44px;touch-action:none}
+.mobile-profile .touch{bottom:max(55px,env(safe-area-inset-bottom));left:12px;z-index:4}
+.mobile-profile .mini{bottom:58px;width:122px;right:10px;padding:6px}
+.mobile-profile .top{padding:8px;gap:5px}
+.mobile-profile .tools{gap:4px}
+.mobile-profile .tools button,.mobile-profile .tools select{font-size:11px;padding:7px 8px}
+.mobile-profile .intro{top:50%;transform:translateY(-50%);max-height:calc(100dvh - 112px);overflow:auto}
+.mobile-profile #touch-altitude button{font-size:20px}
+.mobile-profile .bottom{padding:7px 10px}
+.mobile-profile .bottom small,.mobile-profile .bottom #hint{font-size:10px}
+.mobile-profile .environment-panel{top:50px;max-height:calc(100dvh - 65px);overflow:auto;z-index:6}
+.mobile-profile .drive-hud{right:145px;bottom:60px}
+@media (max-height:480px){.mobile-profile .top .brand p{display:none}.mobile-profile .top .brand h1{font-size:14px}.mobile-profile .top .mark{width:30px;height:30px}.mobile-profile .mini canvas{max-height:96px;width:96px;margin:auto}.mobile-profile .walk-interaction{bottom:55px;left:200px;max-width:calc(100vw - 350px);transform:none}}

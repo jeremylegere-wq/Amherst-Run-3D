@@ -1,12 +1,18 @@
 # Amherst Run 3D
 
-**Milestone 22 — High Fidelity rendering (v0.22.0)**
+**Milestone 23 — Android and mobile performance (v0.23.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
+## Android APK (offline, v0.23.0)
+
+**[Download Amherst-Run-3D.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk)** — a signed development build for Android 8+ with WebGL 2. It includes the entire mapped world and defaults to the Natural/Balanced mobile profile. No Internet access is required. Desktop's High Fidelity default remains.
+
+See [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) for the 12 performance mechanisms, installation, reproducible build and measured geometry comparisons. The source snapshot and navigation remain intact.
+
 ## Current development preview
 
-**High Fidelity** is the new default visual style for fresh sessions. A richer atmospheric sky, directional cloud shading, filmic highlight roll-off, two-ring depth-aware contact shading, higher-resolution procedural material maps, sky-aware glazing/water highlights, layered broadleaf and evergreen foliage and a dense camera-local grass layer replace the flatter look of earlier previews. Select High Fidelity from Visual Style and **Ultra** from Atmosphere → Render quality for 4096² local shadows and the highest supported multisampling. High, Balanced and Economy retain reduced costs; existing Natural, Cinematic and Retro 2000 styles remain available. Source roads, height data, tree anchors, footprint geometry and all exploration remain unchanged. See [HIGH_FIDELITY.md](HIGH_FIDELITY.md).
+**High Fidelity** remains the default visual style for fresh desktop sessions. A richer atmospheric sky, directional cloud shading, filmic highlight roll-off, two-ring depth-aware contact shading, higher-resolution procedural material maps, sky-aware glazing/water highlights, layered broadleaf and evergreen foliage and a dense camera-local grass layer replace the flatter look of earlier previews. Select High Fidelity from Visual Style and **Ultra** from Atmosphere → Render quality for 4096² local shadows and the highest supported multisampling. High, Balanced and Economy retain reduced costs; existing Natural, Cinematic and Retro 2000 styles remain available. Source roads, height data, tree anchors, footprint geometry and all exploration remain unchanged. See [HIGH_FIDELITY.md](HIGH_FIDELITY.md).
 
 Actual v0.22.0 WebGL captures:
 

@@ -1,3 +1,4 @@
+import {treeImpostorGeometry,type Occluder} from './mobile-performance.ts'
 import {foliageShell} from './fidelity-foliage.ts'
 import {shopPlan,shopOpenings,atlasUV,SHOP_GLASS_ATLAS,SHOP_SIGN_ATLAS} from './storefront.ts'
 import {wallBands} from './material-craft.ts'
@@ -42,9 +43,10 @@ function subdivide(a:Point,b:Point,max:number):Point[]{const n=Math.max(1,Math.c
 type Materials=ReturnType<typeof makeMaterials>
 const roadIndexes=new WeakMap<Overview,RoadIndex>()
 function roadIndexFor(w:Overview){let r=roadIndexes.get(w);if(!r){r=new RoadIndex(w.roads);roadIndexes.set(w,r)}return r}
-type Parts={base:boolean; buildings:Building[];trees:Tree[];lod:Lod;tile?:TilePayload;monument?:boolean}
+type Parts={base:boolean; buildings:Building[];trees:Tree[];lod:Lod;tile?:TilePayload;monument?:boolean;mobile?:boolean}
 function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts){
  const g=(x:number,z:number)=>ground(w.terrain,x,z),lod=parts.lod,regional=w.version===2,roadIndex=regional?roadIndexFor(w):undefined
+ const occluders:Occluder[]=[];const mobile=!!parts.mobile
  const layer=new T.Group(),obstacles:Obstacle[]=[],local=parts.tile,roads=local?.roads??w.roads,rails=local?.rails??w.rails,crossings=regional?crossingsFor(w):[]
  if(parts.base){
  const [x0,z0,x1,z1]=local?.cellBounds??w.bounds,step=local?.cellBounds?w.terrain.step:5
@@ -70,14 +72,14 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   for(const f of facets){const v=f.map(p=>[p[0],g(...p)+off,p[1]] as V) as [V,V,V];if(color){for(const q of v){batch.p.push(...q);batch.uv.push(...uvFn(q));batch.colors.push(...color(q))}}else batch.tri(...v,v.map(p=>uvFn(p)),white)}
  }
  // Segment strips are subdivided enough to follow the ground. Circle caps fill junction seams.
- function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,2.8);let last:V[]|null=null
+ function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,mobile&&lod!=='near'?5.6:2.8);let last:V[]|null=null
  for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];transportTri(batch,v[0],v[1],v[2],off,uvFn);transportTri(batch,v[0],v[2],v[3],off,uvFn)}last=row}}
  function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});transportTri(batch,a,verts[0],verts[1],off,flatUV)}}
  if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
  if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){
   if(regional&&roadIndex&&!road.bridge){
-   const tx=(b[0]-a[0])/d,tz=(b[1]-a[1])/d,sections=subdivide(a,b,2.2)
+   const tx=(b[0]-a[0])/d,tz=(b[1]-a[1])/d,sections=subdivide(a,b,mobile&&lod!=='near'?4.4:2.2)
    // Raise local pedestrian surfaces just above the road, skipping intersecting carriageways.
    for(let k=1;k<sections.length;k++)for(const side of [-1,1]){
     const p=sections[k-1],q=sections[k],offset=side*(width/2+.75),mid:Point=[(p[0]+q[0])/2,(p[1]+q[1])/2]
@@ -120,10 +122,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const storeys=arch?.storeys??Math.min(5,Math.max(1,b.storeys||Math.round(floor/3.15)))
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
  const edgeBottom=Math.min(g(...a),g(...c),base)-.5
+ if(mobile)occluders.push({ax:a[0],az:a[1],bx:c[0],bz:c[1],bottom:edgeBottom,top})
  const bands=regional&&!profile?wallBands(edgeBottom,base,top,lod,featureSeed(...mid,918+j)): [{y:edgeBottom,tone:1},{y:top,tone:1}]
  // Preserve exact wall envelope and UV course continuity between the coloured bands.
- for(let k=1;k<bands.length;k++){const lower=bands[k-1],upper=bands[k],v:V[]=[[a[0],lower.y,a[1]],[c[0],lower.y,c[1]],[c[0],upper.y,c[1]],[a[0],upper.y,a[1]]],uv:Point[]=[[0,(lower.y-edgeBottom)/2],[len/2,(lower.y-edgeBottom)/2],[len/2,(upper.y-edgeBottom)/2],[0,(upper.y-edgeBottom)/2]],tone=(n:number):[number,number,number]=>[col.r*n,col.g*n,col.b*n]
- if(bands.length===2)wall.quad(v[0],v[1],v[2],v[3],uv,col);else wall.shaded(v,uv,[tone(lower.tone),tone(lower.tone),tone(upper.tone),tone(upper.tone)])}
+ for(let k=1;k<bands.length;k++){const lower=bands[k-1],upper=bands[k],v:V[]=[[a[0],lower.y,a[1]],[c[0],lower.y,c[1]],[c[0],upper.y,c[1]],[a[0],upper.y,a[1]]],uv:Point[]=[[0,(lower.y-edgeBottom)/2],[len/2,(lower.y-edgeBottom)/2],[len/2,(upper.y-edgeBottom)/2],[0,(upper.y-edgeBottom)/2]],tone=(n:number,y:number):[number,number,number]=>{const bake=mobile?.76+.24*Math.min(1,Math.max(0,(y-edgeBottom)/1.5)):1;return [col.r*n*bake,col.g*n*bake,col.b*n*bake]}
+ if(bands.length===2&&!mobile)wall.quad(v[0],v[1],v[2],v[3],uv,col);else wall.shaded(v,uv,[tone(lower.tone,lower.y),tone(lower.tone,lower.y),tone(upper.tone,upper.y),tone(upper.tone,upper.y)])}
  const nx=dz/len*sign,nz=-dx/len*sign,ry=Math.atan2(nx,nz)
  if(profile&&lod!=='far'){heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near');continue}
  if(lod==='far')continue
@@ -168,7 +171,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if(lod==='near')detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
    const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry},domestic=regional&&arch.kind==='house'&&!door&&!display&&!!materials.houseWindow
    if(domestic){const seed=featureSeed(item.p[0],item.p[2],Math.round(y*100)),cell=(seed%100<23?4:0)+Math.floor(seed/100)%4,coords=[at(u-o.w/2,y-o.h/2,.196),at(u+o.w/2,y-o.h/2,.196),at(u+o.w/2,y+o.h/2,.196),at(u-o.w/2,y+o.h/2,.196)] as V[]
-    domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white);if(lod==='mid')continue}
+    domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white);if(lod==='mid'||mobile)continue}
    if(lod==='mid'){
     // One quad (two triangles) instead of a six-sided box at this distance. Preserve opening layout and night lights.
     const dest=door?batches.door:display?batches.displayGlass:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?batches.litGlass:batches.glass
@@ -292,10 +295,10 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   add(box,new T.MeshStandardMaterial({roughness:.86}),memorial);if(benchSlats.length)add(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats);add(box,materials.metal,benchLegs)
  }
  add(box,plain,details,!regional&&lod==='near')
- const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],broadShells:Inst[]=[],needleShells:Inst[]=[],woodParts:Inst[]=[],contact=new Batch()
+ const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],broadShells:Inst[]=[],needleShells:Inst[]=[],woodParts:Inst[]=[],broadImpostors:Inst[]=[],needleImpostors:Inst[]=[],contact=new Batch()
  const bark=materials.bark??new T.MeshStandardMaterial({color:0x63533d,roughness:1})
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
- const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'?0:1),cp=crown.attributes.position
+ const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'||mobile?0:1),cp=crown.attributes.position
  for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),f=regional?Math.min(CROWN_ENVELOPE,1+.07*Math.sin(x*15+y*8)*Math.cos(z*12-y*13)+.043*Math.sin(z*10+x*7)):1+.11*Math.sin(x*18+y*8)*Math.cos(z*12-y*13)+.09*Math.sin(z*16+x*7);cp.setXYZ(i,x*f,y*f,z*f)}
  crown.computeVertexNormals();const normals=crown.attributes.normal;for(let i=0;i<cp.count;i++){const n=new T.Vector3(cp.getX(i),cp.getY(i),cp.getZ(i)).normalize();if(regional&&lod==='near')n.lerp(new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i)),.28).normalize();normals.setXYZ(i,n.x,n.y,n.z)}
  let treeCount=0
@@ -303,10 +306,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   const r=seeded(featureSeed(x,z,7843)),y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<(regional&&woodlandAt(w.terrain,x,z)?.31:.12)
   treeCount++;
   if(regional){
-   const plan=planTree([x,z,h],!!woodlandAt(w.terrain,x,z),lod);if(lod!=='far')obstacles.push({x,z,r:plan.trunkRadius})
+   const plan=planTree([x,z,h],!!woodlandAt(w.terrain,x,z),mobile&&lod==='near'?'mid':lod);
+   if(mobile&&lod==='far'&&materials.mobileBroadTree&&materials.mobileNeedleTree){const c=plan.crowns[0]?.color??[.245,.43,.29];(plan.form==='conifer'?needleImpostors:broadImpostors).push({p:[x,y,z],s:[plan.radius,h,plan.radius],ry:r()*Math.PI,color:new T.Color().setHSL(...c)});continue}if(lod!=='far')obstacles.push({x,z,r:plan.trunkRadius})
    for(const p of plan.wood){const vec=new T.Vector3(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2]);woodParts.push({p:[x+(p.a[0]+p.b[0])/2,y+(p.a[1]+p.b[1])/2,z+(p.a[2]+p.b[2])/2],s:[p.radius,vec.length(),p.radius],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize()),color:new T.Color().setHSL(...p.color)})}
    for(const p of [...plan.crowns,...plan.cards]){const v:Inst={p:[x+p.p[0],y+p.p[1],z+p.p[2]],s:p.s,ry:p.ry,color:new T.Color().setHSL(...p.color)}
-    if(lod==='near'&&!p.card&&materials.canopyLeaves&&materials.needleLeaves){
+    if(!mobile&&lod==='near'&&!p.card&&materials.canopyLeaves&&materials.needleLeaves){
      const isNeedle=p.shape==='needle';(isNeedle?needleShells:broadShells).push(v)
      if(!isNeedle)leaves.push({...v,s:[p.s[0]*.66,p.s[1]*.70,p.s[2]*.66] as V,color:v.color!.clone().multiplyScalar(.75)})
     }else (p.card?leafCards:p.shape==='needle'?needles:leaves).push(v)
@@ -340,6 +344,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    branches.push({p:[x+dx/2,y+h*.40+dy/2,z+dz/2],s:[h*.012,vec.length(),h*.012],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize())})
   }
  }
+ if(broadImpostors.length&&materials.mobileBroadTree)add(treeImpostorGeometry(),materials.mobileBroadTree,broadImpostors,false)
+ if(needleImpostors.length&&materials.mobileNeedleTree)add(treeImpostorGeometry(),materials.mobileNeedleTree,needleImpostors,false)
  if(trunks.length)add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:8),bark,trunks)
  if(woodParts.length){add(new T.CylinderGeometry(.56,1,1,lod==='mid'?5:7),bark,woodParts);layer.children.at(-1)!.name='tree-branch-wood'}
  add(column,bark,branches)
@@ -360,7 +366,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex,localNames))
  }
- layer.userData.obstacles=obstacles
+ layer.userData.obstacles=obstacles;layer.userData.mobileOccluders=occluders
  return {index,trees:treeCount,layer,heritage:parts.buildings.filter(b=>profileFor(b)).length}
 }
 /** Compatibility path for regression/geometry comparison; runtime uses the base plus streamed tiles. */
@@ -371,8 +377,8 @@ export function buildWorld(w:World,scene:T.Scene,materials:Materials){
 export function buildBase(w:Overview,materials:Materials,index:SpatialIndex){
  return construct(w,materials,index,{base:w.version===1,monument:true,buildings:[],trees:[],lod:'near'}).layer
 }
-export function buildTile(w:Overview,tile:TilePayload,materials:Materials,index:SpatialIndex,lod:Lod){
- return construct(w,materials,index,{base:!!tile.cellBounds,monument:false,tile,buildings:tile.buildings,trees:tile.trees,lod}).layer
+export function buildTile(w:Overview,tile:TilePayload,materials:Materials,index:SpatialIndex,lod:Lod,mobile=false){
+ return construct(w,materials,index,{base:!!tile.cellBounds,monument:false,tile,buildings:tile.buildings,trees:tile.trees,lod,mobile}).layer
 }
 /** Geometry and local materials are owned by the chunk; shared texture materials are retained. */
 export function disposeTile(layer:T.Group,materials:Materials){
