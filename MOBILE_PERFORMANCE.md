@@ -42,6 +42,8 @@ Measured geometry counts (real woodland tile t6-22, 139 mapped trees; counting a
 
 127 automated tests cover existing behaviour and the seven mobile-specific regression cases, including the measured woodland example, hysteretic LOD, quantization, batching, culling and impostor topology. The TypeScript and Vite production build passed; Vite's pre-existing large bundle warning remains.
 
+Offline asset-origin smoke test: headless Chromium (SwiftShader/software rendering) loaded the APK's packaged web files. Victoria Square settled all 14 requested sectors with no JavaScript errors, 7 whole sectors frustum-culled, 1 compact mesh occluded, and an 864×486 backbuffer at Balanced. Screenshot capture after Start timed out; full mobile interaction and actual Android WebView still require device testing. Software timing is not a hardware benchmark.
+
 **Not measured:** Android launch, actual device frame pacing, battery, thermal throttling, and hardware GPU FPS. Use Atmosphere → Benchmark at a settled view and export JSON to compare performance on the same device/settings. A geometry reduction alone does not establish a measured FPS improvement.
 
 ## Build locally
