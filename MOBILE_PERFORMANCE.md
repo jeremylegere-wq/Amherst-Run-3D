@@ -1,5 +1,7 @@
 # M23 — Android and mobile performance (v0.23.0)
 
+For the latest controller-enabled APK, see [GAMEPAD.md](GAMEPAD.md). This document describes the original M23 build; the mobile rendering profile remains in the controller edition.
+
 ## Install and play
 
 - Download [Amherst-Run-3D.apk](artifacts/android/Amherst-Run-3D.apk) from GitHub using the raw download button.

@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -32,10 +34,12 @@ public final class MainActivity extends Activity {
     private static final String HOST = "amherst.local";
     private static final String START = "https://" + HOST + "/index.html?mobile=1";
     private WebView web;
+    private AndroidGamepad gamepad;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
+        gamepad = new AndroidGamepad(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(23,36,33));
         WebSettings s = web.getSettings();
@@ -48,6 +52,8 @@ public final class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Downloads(), "AmherstDownloads");
+        web.addJavascriptInterface(gamepad, "AmherstGamepad");
+        web.setFocusableInTouchMode(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !trusted(request.getUrl());
@@ -67,6 +73,7 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(web);
+        web.requestFocus();
         web.loadUrl(START);
     }
     private static boolean trusted(Uri u) {
@@ -90,13 +97,15 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
-    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if(focus) immersive(); }
-    @Override protected void onPause(){ if(web!=null){web.onPause();web.pauseTimers();} super.onPause(); }
-    @Override protected void onResume(){super.onResume();if(web!=null){web.resumeTimers();web.onResume();}immersive();}
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if(gamepad!=null)gamepad.resetInput(); if(focus) immersive(); }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(gamepad!=null&&gamepad.key(event))return true;return super.dispatchKeyEvent(event);}
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event){if(gamepad!=null&&gamepad.motion(event))return true;return super.dispatchGenericMotionEvent(event);}
+    @Override protected void onPause(){ if(gamepad!=null)gamepad.pause(); if(web!=null){web.onPause();web.pauseTimers();} super.onPause(); }
+    @Override protected void onResume(){super.onResume();if(gamepad!=null)gamepad.resume();if(web!=null){web.resumeTimers();web.onResume();}immersive();}
     @Override public void onBackPressed(){new AlertDialog.Builder(this).setTitle("Leave Amherst?")
         .setMessage("Your field guide discoveries are saved on this device.").setNegativeButton("Keep exploring",null)
         .setPositiveButton("Exit", new DialogInterface.OnClickListener(){ public void onClick(DialogInterface dialog,int which){finish();}}).show();}
-    @Override protected void onDestroy(){if(web!=null){web.removeJavascriptInterface("AmherstDownloads");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){if(gamepad!=null){gamepad.release();gamepad=null;}if(web!=null){web.removeJavascriptInterface("AmherstGamepad");web.removeJavascriptInterface("AmherstDownloads");web.destroy();web=null;}super.onDestroy();}
     private final class Downloads {
         @JavascriptInterface public void save(String name,String encoded,String type) {
             if(name==null || encoded==null || encoded.length()>24_000_000 || !name.matches("amherst-[A-Za-z0-9_.-]+\\.(png|json)")) return;

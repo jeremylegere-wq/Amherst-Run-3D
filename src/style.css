@@ -106,3 +106,22 @@
 .mobile-profile .environment-panel{top:50px;max-height:calc(100dvh - 65px);overflow:auto;z-index:6}
 .mobile-profile .drive-hud{right:145px;bottom:60px}
 @media (max-height:480px){.mobile-profile .top .brand p{display:none}.mobile-profile .top .brand h1{font-size:14px}.mobile-profile .top .mark{width:30px;height:30px}.mobile-profile .mini canvas{max-height:96px;width:96px;margin:auto}.mobile-profile .walk-interaction{bottom:55px;left:200px;max-width:calc(100vw - 350px);transform:none}}
+/* Controller HUD and accessible pause menu. Keep touch fallback available via the menu. */
+.gamepad-connected:not(.pad-show-touch) .touch{display:none}
+#controller-status{white-space:nowrap;min-width:0}
+.gamepad-connected #controller-status{color:#f3d6a3;border-color:#a9c395}
+#gamepad-menu{color:#f7f1e5;background:#182821f5;border:1px solid #bca78280;border-radius:12px;width:min(600px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px}
+#gamepad-menu::backdrop{background:#101b15b5}
+#gamepad-menu .pad-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#gamepad-menu h2{font-size:22px;margin:2px 0 5px}
+#gamepad-menu #pad-status{font-size:12px;color:#c3d5bb;margin:8px 0 12px;overflow-wrap:anywhere}
+.pad-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:center}
+.pad-actions label{grid-column:1/-1;color:#d7c8a7;font-size:12px;margin-top:4px}
+.pad-actions select{min-width:0;text-overflow:ellipsis}
+.pad-help{border-top:1px solid #bca78240;margin-top:13px;padding-top:10px}
+.pad-help h3{font-size:14px;margin:0 0 6px}
+.pad-help dl{font-size:11px;display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.5fr);gap:4px 12px;margin:0 0 8px}
+.pad-help dt{font-weight:600;color:#e6c68d}.pad-help dd{margin:0;color:#d5ddd1}
+.pad-help small{font-size:10px;color:#c3d5bb}
+#gamepad-menu button:focus,#gamepad-menu select:focus,#field-guide button:focus,#field-guide select:focus,#environment-panel :is(button,select,input):focus{outline:2px solid #edca8d;outline-offset:2px}
+@media(max-height:480px){#gamepad-menu{padding:12px}.pad-help dl{font-size:10px}.pad-actions button,.pad-actions select{padding:7px 10px}}

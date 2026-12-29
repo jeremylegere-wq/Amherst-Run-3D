@@ -1,14 +1,16 @@
 # Amherst Run 3D
 
-**Milestone 23 — Android and mobile performance (v0.23.0)**
+**Milestone 24 — Android and third-party controller support (v0.24.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK (offline, v0.23.0)
+## Android APK — controller edition (offline, v0.24.0)
 
-**[Download Amherst-Run-3D.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk)** — a signed development build for Android 8+ with WebGL 2. It includes the entire mapped world and defaults to the Natural/Balanced mobile profile. No Internet access is required. Desktop's High Fidelity default remains.
+**[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
-See [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) for the 12 performance mechanisms, installation, reproducible build and measured geometry comparisons. The source snapshot and navigation remain intact.
+The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
+
+See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
 
 ## Current development preview
 

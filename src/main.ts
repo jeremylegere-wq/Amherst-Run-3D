@@ -1,3 +1,4 @@
+import {GamepadPoller,PAD,buttonHeld,buttonPressed,inputAxis,drivePad,PadMenuRepeat,navigatePadMenu,type PadFrame} from './gamepad.ts'
 import {isMobileProfile,mobileLod,mobilePixelRatio,mobileActivity,MobileVisibility} from './mobile-performance.ts'
 import {GroundDetail} from './ground-detail.ts'
 import {bridgeStudy} from './infrastructure.ts'
@@ -80,9 +81,10 @@ async function boot(){
   attach:(group)=>{sectors.add(group);register(group);mobileVisibility?.add(group)},
   dispose:(group)=>{obstacles.remove(group);mobileVisibility?.remove(group);disposeTile(group,materials)}
  },mobile?2:4,mobile?1:2,mobile?12:24,mobile?90000:180000,mobile?mobileLod:undefined)
- window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose();groundDetail.dispose()}});document.addEventListener('visibilitychange',()=>{audio.visibility(document.hidden);if(document.hidden)keys.clear()})
+ window.addEventListener('pagehide',e=>{if(!e.persisted){streamer.dispose();audio.dispose();presentation.dispose();living.dispose();groundDetail.dispose()}});document.addEventListener('visibilitychange',()=>{audio.visibility(document.hidden);if(document.hidden){keys.clear();gamepad.suspend()}})
  el('loadtext').textContent='Streaming the neighbourhood around Victoria Square…'
  let mode:Mode='walk',weather:Weather='clear',started=false,yaw=2.16,pitch=-.02,x=world.spawn[0],z=world.spawn[1],flyY=260,followY=g(x,z)+1.7
+ const gamepad=new GamepadPoller(),padRepeat=new PadMenuRepeat();let padMenuRoot:HTMLElement|null=null,controllerKey='uninitialized',controllerConnected=false,showTouchWithPad=false,windowFocused=true
  const keys=new Set<string>(),pos=new T.Vector3(),routeNetwork=new RouteNetwork(world.roads),places=buildGuide(world,routeNetwork),guide=new GuideUI(places,()=>{document.exitPointerLock?.();keys.clear()});let lastShadowX=Infinity,lastShadowZ=Infinity,lastShadowExtent=0,lastShadowQuality="",lastShadowEnabled=false,lastShadowAltitude=-1
  const lastLightDirection=new T.Vector3(),latitude=world.source.origin[0]
  const journey=new Journey(routeNetwork),arrows=new RouteArrows(),tours=scenicTours(places);scene.add(arrows.mesh)
@@ -160,7 +162,7 @@ async function boot(){
   driveButton.textContent=driving?'Exit car':'Drive';driveButton.setAttribute('aria-pressed',String(driving))
   el('mode').textContent=mode==='aerial'?'Street view':'Aerial view';el('drive-hud').hidden=!driving
   el('speed-value').textContent='0';crosshair.hidden=mode!=='walk'||!started
-  el('hint').textContent=mobile?(driving?'Touch arrows to drive · Brake · Camera':mode==='walk'?'Touch arrows to walk · Drag the scene to look':'Touch arrows to pan · Drag to look · + / − altitude'):driving?'W/S accelerate & reverse · A/D steer · Space brake · C camera · F exit · P photo':mode==='walk'?'WASD · Mouse to look · E discover · J guide · F drive · P photo':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
+  el('hint').textContent=controllerConnected?(driving?'Left stick steer · RT accelerate · LT brake/reverse · X exit · R3 camera':mode==='walk'?'Left stick move · Right stick look · A discover · X drive · Y aerial · Start menu':'Left stick pan · Right stick look · LB/RB altitude · Y street · Start menu'):mobile?(driving?'Touch arrows to drive · Brake · Camera':mode==='walk'?'Touch arrows to walk · Drag the scene to look':'Touch arrows to pan · Drag to look · + / − altitude'):driving?'W/S accelerate & reverse · A/D steer · Space brake · C camera · F exit · P photo':mode==='walk'?'WASD · Mouse to look · E discover · J guide · F drive · P photo':'WASD pan · Drag to rotate · Scroll to zoom · V street view'
  }
  const setMode=(v:'walk'|'aerial')=>{
   if(mode==='drive'&&playerCar){playerCar.speed=0;playerCar.steer=0;activityDirty=true}
@@ -237,8 +239,8 @@ async function boot(){
  visit.onchange=()=>{const name=visit.value;visit.value='';visit.blur();if(!name)return;if(name.startsWith('region:')){const p=destinations.get(name.slice(7));if(p){jump(p[0],p[1]+210);flyY=135;pitch=-.42;syncFog()}return}const b=world.buildings.find(b=>b.name===name);const v=name.startsWith('scene:')?scenic.get(name.slice(6)):b?landmarkView(b,world,index):null;if(!v)return;playerCar=null;parking.clear();activityDirty=true;document.exitPointerLock?.();keys.clear();started=true;intro.hidden=true;mini.hidden=false;setMode('walk');x=v.x;z=v.z;yaw=v.yaw;pitch=v.pitch;followY=g(x,z)+1.72;lastShadowX=Infinity}
  el('guide-view').onclick=()=>{const place=guide.selectedPlace;if(!place?.regional)return;guide.dialog.close();journey.clear();guide.clearWaypoint();visit.value='scene:'+place.id;visit.dispatchEvent(new Event('change'));dirty=true}
 
- const start=()=>{started=true;updateModeUI();intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk')void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
- el('start').onclick=start;el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
+ const start=(fromPad=false)=>{started=true;updateModeUI();intro.hidden=true;mini.hidden=false;crosshair.hidden=mode!=='walk';if(matchMedia('(pointer:coarse)').matches)el('touch').hidden=false;else if(mode==='walk'&&!fromPad)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})}
+ el('start').onclick=()=>start();el('mode').onclick=()=>{if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')};el('reset').onclick=()=>{reset();setMode('walk')}
  canvas.addEventListener('click',()=>{if(photo){if(photo.hidden)hidePhotoTools();return}if(!panel.hidden){showEnvironment(false);return}if(!started)start();else if(mode==='walk'&&!matchMedia('(pointer:coarse)').matches)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{})})
  const credits=el<HTMLDialogElement>('credits');el('details').onclick=()=>{document.exitPointerLock?.();keys.clear();credits.showModal()};el('close').onclick=()=>credits.close()
  el('counts').innerHTML=[['Road segments',world.roads.length],['Buildings',world.buildings.length],['LiDAR matched',world.buildings.filter(b=>b.lidar).length],['Authored landmark models',world.buildings.filter(b=>craftedNames.includes(b.name||'')).length],['Survey tree locations',manifest.stats.trees],['Mapped street markers',world.marks?.length??0],['Landscaped parks',world.parkVisits?.length??0],['District trail stops',world.districtStops?.length??0],['Wind turbines',world.landmarks.filter(l=>l.kind==='turbine').length],['Streaming sectors',manifest.tiles.length],['Regional coverage',(((world.bounds[2]-world.bounds[0])*(world.bounds[3]-world.bounds[1]))/1e6).toFixed(2)+' km²']].map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')
@@ -246,7 +248,7 @@ async function boot(){
  const syncLens=()=>{if(photo){photoFov.value=String(Math.round(photo.frame.fov));el('photo-lens-value').textContent=Math.round(photo.frame.fov)+'°'}}
  const hidePhotoTools=()=>{if(!photo)return;photo.hidden=!photo.hidden;document.body.classList.toggle('photo-hidden',photo.hidden)}
  const closePhoto=()=>{if(!photo)return;photo=null;arrows.mesh.visible=true;keys.clear();document.body.classList.remove('photo-mode','photo-hidden');photoTools.hidden=true;rig.reset();forceAtmosphere=true;el('photo-open').focus()}
- const openPhoto=()=>{if(photo){closePhoto();return}if(!ready||!panel.hidden||credits.open||guide.dialog.open)return
+ const openPhoto=()=>{if(photo){closePhoto();return}if(!ready||!panel.hidden||credits.open||guide.dialog.open||padMenu.open)return
   const f:CameraFrame={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov}
   photo=new PhotoCamera(f);arrows.mesh.visible=false;started=true;intro.hidden=true;mini.hidden=false;document.exitPointerLock?.();keys.clear();document.body.classList.add('photo-mode');photoTools.hidden=false;photoStatus.textContent='Simulation paused. Compose your view.';syncLens();forceAtmosphere=true;el('photo-close').focus()
  }
@@ -255,6 +257,66 @@ async function boot(){
  el('photo-save').onclick=requestCapture;el('photo-reset').onclick=()=>{if(photo){photo=new PhotoCamera(photo.anchor);syncLens();keys.clear();forceAtmosphere=true}}
  el('photo-roof').onclick=()=>{if(photo){photo.roofView();syncLens();keys.clear();forceAtmosphere=true;photoStatus.textContent='Elevated architectural view · Reset view to return.'}}
  photoFov.oninput=()=>{photo?.lens(Number(photoFov.value));syncLens()}
+ const padMenu=el<HTMLDialogElement>('gamepad-menu'),padTravel=el<HTMLSelectElement>('pad-travel'),controllerStatus=el<HTMLButtonElement>('controller-status')
+ const closePadMenu=()=>{if(padMenu.open)padMenu.close();padRepeat.reset();padMenuRoot=null;keys.clear()}
+ const openPadMenu=()=>{
+  if(!ready||padMenu.open)return
+  if(photo)closePhoto()
+  if(guide.dialog.open)guide.dialog.close()
+  if(credits.open)credits.close()
+  if(!panel.hidden)showEnvironment(false)
+  document.exitPointerLock?.();keys.clear();padRepeat.reset()
+  padTravel.replaceChildren(...Array.from(visit.options,o=>o.cloneNode(true)));padTravel.value=''
+  el('pad-drive').textContent=mode==='drive'?'Exit car':'Enter car';el('pad-mode').textContent=mode==='aerial'?'Street view':'Aerial view'
+  el('pad-touch').textContent=showTouchWithPad?'Hide touch controls':'Show touch controls'
+  padMenu.showModal();el('pad-resume').focus()
+ }
+ padMenu.addEventListener('close',()=>{padRepeat.reset();padMenuRoot=null;keys.clear()})
+ controllerStatus.onclick=()=>padMenu.open?closePadMenu():openPadMenu()
+ el('pad-resume').onclick=()=>{closePadMenu();if(!started)start(true)}
+ el('pad-drive').onclick=()=>{closePadMenu();if(!started)start(true);toggleDrive()}
+ el('pad-mode').onclick=()=>{closePadMenu();if(!started)start(true);setMode(mode==='aerial'?'walk':'aerial')}
+ el('pad-visit').onclick=()=>{if(padTravel.value){const value=padTravel.value;closePadMenu();visit.value=value;visit.dispatchEvent(new Event('change'))}}
+ el('pad-guide').onclick=()=>{closePadMenu();guide.open()}
+ el('pad-photo').onclick=()=>{closePadMenu();openPhoto()}
+ el('pad-atmosphere').onclick=()=>{closePadMenu();showEnvironment(true)}
+ el('pad-reset').onclick=()=>{closePadMenu();reset();setMode('walk')}
+ el('pad-touch').onclick=()=>{showTouchWithPad=!showTouchWithPad;document.body.classList.toggle('pad-show-touch',showTouchWithPad);el('pad-touch').textContent=showTouchWithPad?'Hide touch controls':'Show touch controls'}
+ const syncGamepad=(pad:PadFrame)=>{
+  const key=pad.connected?pad.source+':'+pad.name:''
+  if(key===controllerKey)return
+  controllerKey=key;controllerConnected=pad.connected
+  document.body.classList.toggle('gamepad-connected',pad.connected)
+  controllerStatus.textContent=pad.connected?'Controller connected':'Controller'
+  controllerStatus.title=pad.connected?pad.name+' · Open controls':'Connect a Bluetooth or USB controller; open controls'
+  el('pad-status').textContent=pad.connected?pad.name+' · '+(pad.source==='android'?'Android native input':'Browser Gamepad API'):'No controller detected. Connect one in Android settings or your computer, then press a button.'
+  canvas.dataset.controllerConnected=String(pad.connected);canvas.dataset.controllerSource=pad.source??'';canvas.dataset.controllerName=pad.name
+  intro.querySelector('small')!.textContent=pad.connected?'Press A / Cross to start · Left stick moves · Right stick looks':mobile?'Touch arrows to move · Drag the scene to look':'WASD to walk · Mouse to look · Shift to move faster'
+  updateModeUI()
+ }
+ const menuNavigation=(root:HTMLElement,pad:PadFrame,now:number)=>{if(padMenuRoot!==root){padMenuRoot=root;padRepeat.reset()}navigatePadMenu(root,pad,padRepeat,now)}
+ const handlePad=(pad:PadFrame,now:number)=>{
+  syncGamepad(pad)
+  if(!pad.connected||!ready){padRepeat.reset();padMenuRoot=null;return}
+  const pressed=(b:number)=>buttonPressed(pad,b)
+  if(padMenu.open){if(pressed(PAD.b)||pressed(PAD.start))closePadMenu();else menuNavigation(padMenu,pad,now);return}
+  if(credits.open||guide.dialog.open||!panel.hidden){
+   if(pressed(PAD.b)||pressed(PAD.start)||guide.dialog.open&&pressed(PAD.select)){if(credits.open)credits.close();else if(guide.dialog.open)guide.dialog.close();else showEnvironment(false)}
+   else menuNavigation(credits.open?credits:guide.dialog.open?guide.dialog:panel,pad,now)
+   return
+  }
+  padMenuRoot=null;padRepeat.reset()
+  if(photo){if(pressed(PAD.b)||pressed(PAD.r3)){closePhoto();return}if(pressed(PAD.start)){closePhoto();openPadMenu();return}if(pressed(PAD.a))requestCapture();if(pressed(PAD.y))hidePhotoTools();return}
+  if(!started){if(pressed(PAD.a)||pressed(PAD.start))start(true);return}
+  if(benchmark.running)return
+  if(pressed(PAD.start)){openPadMenu();return}
+  if(pressed(PAD.select)){guide.open();return}
+  if(pressed(PAD.x)){toggleDrive();return}
+  if(pressed(PAD.y)){setMode(mode==='aerial'?'walk':'aerial');return}
+  if(pressed(PAD.r3)){if(mode==='drive')cycleCamera();else openPhoto();return}
+  if(pressed(PAD.a)&&mode==='walk')guide.inspect()
+ }
+
  document.addEventListener('keydown',e=>{if(photo){
   if(e.code==='Escape'||(!e.repeat&&e.code==='KeyP')){e.preventDefault();closePhoto();return}
   if(!e.repeat&&e.code==='KeyH'){e.preventDefault();hidePhotoTools();return}
@@ -262,8 +324,8 @@ async function boot(){
   if(e.target instanceof HTMLInputElement&&e.code.startsWith('Arrow'))return
   if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)){keys.add(e.code);e.preventDefault()}
   return
- }if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyP'){e.preventDefault();openPhoto();return}if(!e.repeat&&e.code==='KeyC'&&mode==='drive'){e.preventDefault();cycleCamera();return}if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleDrive();return}if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')}if(e.code==='KeyR'&&!e.repeat){reset();setMode('walk')}})
- document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear()})
+ }if(e.code==='Escape'&&!panel.hidden){showEnvironment(false);return}if(padMenu.open||credits.open||guide.dialog.open||!panel.hidden||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement||(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code)))return;if(!e.repeat&&e.code==='KeyP'){e.preventDefault();openPhoto();return}if(!e.repeat&&e.code==='KeyC'&&mode==='drive'){e.preventDefault();cycleCamera();return}if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleDrive();return}if(!e.repeat&&e.code==='KeyJ'){e.preventDefault();guide.open();return}if(!e.repeat&&e.code==='KeyE'&&started&&mode==='walk'){e.preventDefault();guide.inspect();return}keys.add(e.code);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat){if(!started){started=true;intro.hidden=true;mini.hidden=false}setMode(mode==='aerial'?'walk':'aerial')}if(e.code==='KeyR'&&!e.repeat){reset();setMode('walk')}})
+ document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();windowFocused=false;gamepad.suspend()});window.addEventListener('focus',()=>{windowFocused=true;gamepad.suspend()});document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear()})
  function look(dx:number,dy:number){if(photo){photo.look(dx,dy);return}yaw-=dx*.0022;pitch=T.MathUtils.clamp(pitch-dy*.0022,-1.42,1.35)}
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&mode==='walk')look(e.movementX,e.movementY)})
  let drag:Point|null=null;canvas.addEventListener('pointerdown',e=>{if(mode==='aerial'||e.pointerType==='touch'||document.pointerLockElement!==canvas){drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}})
@@ -306,22 +368,26 @@ async function boot(){
  const resize=()=>{dirty=true;renderer.setPixelRatio(pixelRatio());renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  window.addEventListener('resize',resize);resize();syncFog()
  function frame(now:number){const elapsed=Math.min(.25,Math.max(0,(now-previous)/1000)),dt=Math.min(.05,elapsed);previous=now
- if(document.hidden){requestAnimationFrame(frame);return}
- const active=started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&!document.hidden
+ if(document.hidden){gamepad.suspend();requestAnimationFrame(frame);return}
+ const pad=gamepad.poll();if(!windowFocused){gamepad.suspend();pad.moveX=pad.moveY=pad.lookX=pad.lookY=pad.lt=pad.rt=0;pad.pressed.fill(false);pad.down.fill(false)}
+ handlePad(pad,now)
+ const active=started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&!padMenu.open&&!document.hidden
  if(active&&motion)motionTime+=elapsed
  if(active&&cycle){hour=advanceHour(hour,elapsed);atmosphereDirty=true}
  if(blend<1&&!photo&&!benchmark.running){blend=Math.min(1,blend+elapsed/1.8);climate=blendClimate(climateFrom,climates[weather],blend*blend*(3-2*blend));atmosphereDirty=true}
- if(started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&panel.hidden){
-  const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
+ if(started&&!benchmark.running&&!photo&&!credits.open&&!guide.dialog.open&&!padMenu.open&&panel.hidden){
+  const keyboardForward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),forward=inputAxis(keyboardForward,pad.moveY),side=inputAxis(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),pad.moveX)
   if(mode==='drive'&&playerCar){
-   const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
-   const next=driveStep(playerCar,{throttle:forward,steer,brake:keys.has('Space')},dt,carClear,roadIndex.blocked(x,z),climate.wet,terrainAttitude(playerCar,g).grade)
+   const controls=drivePad(pad,playerCar.speed),steer=inputAxis(Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),controls.steer)
+   const next=driveStep(playerCar,{throttle:inputAxis(keyboardForward,controls.throttle),steer,brake:keys.has('Space')||controls.brake},dt,carClear,roadIndex.blocked(x,z),climate.wet,terrainAttitude(playerCar,g).grade)
    if(Math.hypot(next.x-x,next.z-z)>.00001||Math.abs(next.yaw-yaw)>.00001||next.steer!==playerCar.steer)activityDirty=true
    playerCar=next;x=next.x;z=next.z;yaw=next.yaw;pitch=-.23
   }else{
-   const speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')?6.5:3.0))*dt
+   if(mode==='aerial'){const lift=Number(buttonHeld(pad,PAD.rb))-Number(buttonHeld(pad,PAD.lb));if(lift){const next=T.MathUtils.clamp(flyY+lift*95*dt,45,1250);if(next!==flyY){flyY=next;syncFog()}}}
+   yaw-=pad.lookX*dt*2.15;pitch=T.MathUtils.clamp(pitch-pad.lookY*dt*1.65,-1.42,1.35)
+   const speed=(mode==='aerial'?Math.max(20,flyY*.37):(keys.has('ShiftLeft')||keys.has('ShiftRight')||buttonHeld(pad,PAD.l3)?6.5:3.0))*dt
    if(keys.has('ArrowLeft'))yaw+=dt*1.35;if(keys.has('ArrowRight'))yaw-=dt*1.35
-   const n=Math.hypot(forward,side)||1,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
+   const n=Math.max(1,Math.hypot(forward,side)),dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed/n,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed/n
    if(mode==='walk'){if(blocked(x,z)){const p=findClear([x,z],blocked);if(p)[x,z]=p;else reset()}const oldX=x,oldZ=z;[x,z]=walkStep([x,z],[dx,dz],blocked);walkDistance+=Math.hypot(x-oldX,z-oldZ)}
    else{if(boundary(x+dx,z))x+=dx;if(boundary(x,z+dz))z+=dz}
   }
@@ -329,11 +395,13 @@ async function boot(){
  followY=T.MathUtils.lerp(followY,g(x,z)+1.72,1-Math.exp(-dt*12))
  let viewYaw=yaw,viewPitch=pitch,viewFov=64
  if(photo){
-  const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))
-  photo.move({forward,side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),vertical:Number(keys.has('KeyE'))-Number(keys.has('KeyQ')),turn:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),faster:keys.has('ShiftLeft')||keys.has('ShiftRight')},dt,g,world.bounds)
+  const forward=inputAxis(Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),pad.moveY)
+  photo.look(pad.lookX*dt*850,pad.lookY*dt*700)
+  if(pad.lt||pad.rt){photo.lens(photo.frame.fov+(pad.lt-pad.rt)*35*dt);syncLens()}
+  photo.move({forward,side:inputAxis(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),pad.moveX),vertical:inputAxis(Number(keys.has('KeyE'))-Number(keys.has('KeyQ')),Number(buttonHeld(pad,PAD.rb))-Number(buttonHeld(pad,PAD.lb))),turn:Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')),faster:keys.has('ShiftLeft')||keys.has('ShiftRight')||buttonHeld(pad,PAD.l3)},dt,g,world.bounds)
   const f=photo.frame;pos.set(f.x,f.y,f.z);viewYaw=f.yaw;viewPitch=f.pitch;viewFov=f.fov
  }else if(mode==='drive'&&playerCar){
-  const f=rig.update(playerCar,g,(a,b)=>index.blocked(a,b,.45),dt,reduced);pos.set(f.x,f.y,f.z);viewYaw=f.yaw;viewPitch=f.pitch;viewFov=f.fov
+  const f=rig.update(playerCar,g,(a,b)=>index.blocked(a,b,.45),dt,reduced);pos.set(f.x,f.y,f.z);viewYaw=f.yaw-(padMenu.open||!panel.hidden||guide.dialog.open?0:pad.lookX*1.5);viewPitch=T.MathUtils.clamp(f.pitch-(padMenu.open||!panel.hidden||guide.dialog.open?0:pad.lookY*.55),-1.42,1.35);viewFov=f.fov
  }else pos.set(x,mode==='walk'?followY:g(x,z)+flyY,z)
  if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();dirty=true}
  camera.position.copy(pos);camera.rotation.set(viewPitch,viewYaw,0,'YXZ');sky.position.copy(camera.position)
@@ -368,7 +436,7 @@ async function boot(){
   if(benchmark.running){if(photo||blend<1||panel.hidden||credits.open||guide.dialog.open)benchmark.cancel('View changed. Run again.');else benchmark.record(now,benchmarkContext(),metrics);refreshBenchmark()}
   if(capturePending){capturePending=false;canvas.toBlob(blob=>{if(!blob){photoStatus.textContent='Unable to save image.';return}exportFile(blob,'amherst-run-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png');captureCount++;photoStatus.textContent='PNG exported without interface.'},'image/png')}
  }
- if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();const engines:EngineSource[]=activity.agents.filter(a=>a.kind==='car').map(a=>({id:a.id,x:a.pose.x,z:a.pose.z,speed:a.speed}));if(mode==='drive'&&playerCar)engines.push({id:-1,x:playerCar.x,z:playerCar.z,speed:playerCar.speed,load:Number(keys.has('KeyW')||keys.has('ArrowUp')),player:true})
+ if(now-lastUI>150){lastUI=now;if(cycle)refreshControls();const engines:EngineSource[]=activity.agents.filter(a=>a.kind==='car').map(a=>({id:a.id,x:a.pose.x,z:a.pose.z,speed:a.speed}));if(mode==='drive'&&playerCar)engines.push({id:-1,x:playerCar.x,z:playerCar.z,speed:playerCar.speed,load:Math.max(Number(keys.has('KeyW')||keys.has('ArrowUp')),pad.rt,Math.max(0,pad.moveY)),player:true})
  audio.update(climate.wind,climate.rain,sample.night,mode==='aerial',{listener:{x:pos.x,z:pos.z,yaw:viewYaw},engines,walkDistance,paved:roadIndex.clearance(x,z,8)<1.8,active:active&&panel.hidden});if(lastGuideCount!==guide.count||!region&&Math.hypot(x-lastMapX,z-lastMapZ)>12)drawMap();ctx.drawImage(base,0,0);guide.update([x,z],mode==='walk',started);const target=guide.waypoint
  if(!benchmark.running)refreshJourney(viewYaw);const route=journey.route
  if(route&&journey.status!=='complete'){ctx.save();ctx.strokeStyle='#e6b861';ctx.lineWidth=region?2.3:3;ctx.lineJoin='round';ctx.beginPath();route.points.forEach((p,i)=>i?ctx.lineTo(mx(p[0]),mz(p[1])):ctx.moveTo(mx(p[0]),mz(p[1])));ctx.stroke();ctx.fillStyle='#f4d38a';ctx.beginPath();ctx.arc(mx(route.end[0]),mz(route.end[1]),4,0,Math.PI*2);ctx.fill();ctx.restore()}

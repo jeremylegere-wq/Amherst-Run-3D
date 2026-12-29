@@ -14,3 +14,4 @@ android/build/
 *.jks
 *.keystore
 *.apk.idsig
+android/.signing/

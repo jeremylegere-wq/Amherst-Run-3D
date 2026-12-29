@@ -242,7 +242,7 @@ export function driveStep(state:Driving,input:DriveInput,dt:number,clear:(pose:P
  let p={...state};const grip=simulatedGrip(onPavement,wetness),slope=clamp(Number.isFinite(grade)?grade:0,-.3,.3);const n=Math.max(1,Math.ceil(Math.min(.2,Math.max(0,dt))/.025)),step=Math.min(.2,Math.max(0,dt))/n
  for(let i=0;i<n;i++){
   const max=(onPavement?16:6.5)*(1-.13*clamp(Number.isFinite(wetness)?wetness:0,0,1)),thr=clamp(input.throttle,-1,1)
-  const target=input.brake?0:thr>0?max:thr<0?-4:0,rate=input.brake?13:thr===0?2.8:Math.sign(target)!==Math.sign(p.speed)&&Math.abs(p.speed)>.01?9:4.2
+  const target=input.brake?0:thr>0?max*thr:thr<0?4*thr:0,rate=input.brake?13:thr===0?2.8:Math.sign(target)!==Math.sign(p.speed)&&Math.abs(p.speed)>.01?9:4.2
   p.speed+=clamp(target-p.speed,-rate*grip*step,rate*grip*step);if(thr!==0&&!input.brake&&Math.abs(p.speed)>.12)p.speed=clamp(p.speed-slope*3.1*step,-4,max)
   p.steer+=clamp(clamp(input.steer,-1,1)*.52-p.steer,-2.8*step,2.8*step)
   const yaw=normAngle(p.yaw-p.speed/2.55*Math.tan(p.steer)*grip*step/(1+Math.abs(p.speed)*.065))
