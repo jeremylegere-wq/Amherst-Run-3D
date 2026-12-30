@@ -1,3 +1,5 @@
+import {buildResidentialYards} from './yard-render.ts'
+import {plotFor,drivewayMouth,yardPlacementIndex} from './residential-blocks.ts'
 import {signatureFor,signatureHouse,signatureRoof,signatureDormers,signatureTurret,signaturePorch,signatureOpenings,frontFrame} from './signature-residences.ts'
 import {treeImpostorGeometry,type Occluder} from './mobile-performance.ts'
 import {bayPlan,gardenPlan} from './residential-craft.ts'
@@ -67,7 +69,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(parts.base){for(const p of (local?.parks??w.parks))surface(batches.park,p.points,.06)
  for(const p of (local?.parking??w.parking))surface(batches.asphalt,p.points,.085)
  for(const p of (local?.water??w.water))surface(batches.water,p.points,.12)}
- const lamps:Inst[]=[],lampHeads:Inst[]=[]
+ const lamps:Inst[]=[],lampHeads:Inst[]=[],yardClear=yardPlacementIndex(w)
  // Clip transport surfaces along actual DEM facets; a sampled road triangle otherwise
  // cuts through the terrain when it spans a steep change of slope.
  function transportTri(batch:Batch,a:V,b:V,c:V,off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
@@ -87,7 +89,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    for(let k=1;k<sections.length;k++)for(const side of [-1,1]){
     const p=sections[k-1],q=sections[k],offset=side*(width/2+.75),mid:Point=[(p[0]+q[0])/2,(p[1]+q[1])/2]
     const clear=[p,mid,q].every(pt=>roadIndex.clearance(pt[0]-tz*side*(width/2+.13),pt[1]+tx*side*(width/2+.13),6)>.035&&!index.blocked(pt[0]-tz*offset,pt[1]+tx*offset,.35)&&railClear(crossings,pt[0]-tz*offset,pt[1]+tx*offset,2.1))
-    if(clear){const uv=(v:V)=>sidewalkUV(v,tx,tz);strip(batches.sidewalk,p,q,1.5,.28,offset,uv);if(lod==='near'){
+    if(clear){const uv=(v:V)=>sidewalkUV(v,tx,tz);strip(batches.sidewalk,p,q,1.5,.28,offset,uv);if(lod==='near'&&!drivewayMouth(w,mid[0]-tz*side*(width/2+.12),mid[1]+tx*side*(width/2+.12),road.name)){
      strip(batches.curb,p,q,.16,.32,side*(width/2+.12),uv)
      const edge=side*(width/2+.04),v=[p,q].map(a=>{const x=a[0]-tz*edge,z=a[1]+tx*edge;return [x,g(x,z)+.32,z] as V}),bottom=v.map(a=>[a[0],a[1]-.075,a[2]] as V);batches.curb.quad(bottom[0],bottom[1],v[1],v[0],[uv(bottom[0]),uv(bottom[1]),uv(v[1]),uv(v[0])],white)
     }}
@@ -103,23 +105,24 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if([p,q,[(p[0]+q[0])/2,(p[1]+q[1])/2]].every(v=>railClear(crossings,v[0]-uz*offset,v[1]+ux*offset)))strip(batches.white,p,q,.09,.28,offset)}
  }
  if(isMain&&road.name){const u=(b[0]-a[0])/d,v=(b[1]-a[1])/d;for(let q=2;q<d-2;q+=8){const len=Math.min(d-q-1,3.8),p:Point=[a[0]+u*q,a[1]+v*q],e:Point=[a[0]+u*(q+len),a[1]+v*(q+len)];if([p,e,[(p[0]+e[0])/2,(p[1]+e[1])/2]].every(v=>railClear(crossings,v[0],v[1])))strip(batches.yellow,p,e,.11,.30)}
- for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
+ for(let q=12;q<d-8;q+=35){const x=a[0]+u*q-v*(width/2+1.2),z=a[1]+v*q+u*(width/2+1.2),y=g(x,z);if(index.blocked(x,z,.2)||yardClear.blocked(x,z,.25))continue;lamps.push({p:[x,y+2.75,z],s:[.075,5.5,.075]});if(lod!=='far')obstacles.push({x,z,r:.075});lampHeads.push({p:[x,y+5.45,z],s:[.6,.15,.24],ry:Math.atan2(-v,u)})}}
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1];if(regional){strip(batches.gravel,a,b,4.75,.026);strip(batches.gravel,a,b,3.95,.061)}strip(batches.gravel,a,b,3.4,.095);for(const offset of [-.74,.74]){if(regional&&lod!=='far')strip(batches.rail,a,b,.15,.175,offset);strip(batches.rail,a,b,.09,.199,offset)}}}
  if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g,true))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
  const yardSurfaces=new SpatialIndex([...(local?.water??[]),...(local?.parking??[]),...(local?.parks??[])])
  const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
  const signatureTrim=new Batch(),architecturalShingles=new Batch(),foundationShade=new Batch(),canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
- const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
+ const heritage=new Heritage(), entryLamps:Inst[]=[],gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const signatureStats:{id:string;porch:boolean;wrap:boolean;dormers:number;turret:boolean}[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),plan=regional&&!profile?townscapePlan(b,w.districtField?districtAt(w.districtField,...mid):'mixed'):undefined,floor=plan?.wallHeight??massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
+ const residentialPlot=plotFor(w,b)
  const signature=regional&&!profile&&plan&&plan.rise>1.5?signatureFor(b):undefined
  const signatureRecord=signature?{id:signature.id,porch:false,wrap:false,dormers:0,turret:false}:null;if(signatureRecord)signatureStats.push(signatureRecord)
  const originalArch=plan?.architecture??(regional?architectureFor(b):undefined),arch=signature&&originalArch?{...originalArch,storeys:2}:originalArch
  const originalHouse=arch&&!profile?houseDesign(b,arch,floor,w.districtField?districtAt(w.districtField,...mid):'mixed'):null,house=signature&&originalHouse?signatureHouse(originalHouse,signature):originalHouse
  const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':!profile&&arch?arch.finish:b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
- if(arch&&!profile&&!Array.isArray(b.color))col.setHex(house?.color??arch.wallColor);if(profile)col.setHex(profile.stone);if(signature)col.setHex(signature.wall)
+ if(arch&&!profile&&!Array.isArray(b.color))col.setHex(house?.color??arch.wallColor);if(profile)col.setHex(profile.stone);if(signature)col.setHex(signature.wall);else if(residentialPlot&&house&&wallKind==='siding'&&!Array.isArray(b.color)&&featureSeed(...mid,2808)%3===0)col.setHex([0xd5cbb1,0xb4c6be,0xa5b6c5,0xc7baa6,0xb99886,0xb4bba1][featureSeed(...mid,2807)%6])
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
  if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(house?.roof??arch.roofColor);if(profile)roofColor.setHex(profile.roofColor);if(signature)roofColor.setHex(signature.roof)
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
@@ -302,7 +305,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     const c=at(u,0,depth*.52);obstacles.push({x:c[0],z:c[2],halfX:face*.5,halfZ:depth*.49,angle:ry})
    }
   }
-  if(!signature&&house&&frontWall&&roadIndex&&local&&lod==='near'){
+  if(!residentialPlot&&!signature&&house&&frontWall&&roadIndex&&local&&lod==='near'){
    for(const bed of gardenPlan(house,len,openings,featureSeed(...mid,0x44a1),exteriorClear,bay)){
     const {u,d,w,depth}=bed,v=[at(u-w/2,0,d-depth/2),at(u+w/2,0,d-depth/2),at(u+w/2,0,d+depth/2),at(u-w/2,0,d+depth/2)] as V[],color=new T.Color(0x5b4b3a)
     transportTri(batches.streetWear,v[0],v[1],v[2],.112,flatUV,()=>[color.r,color.g,color.b])
@@ -337,6 +340,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if(lod==='near'&&!domesticAtlas)detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
    const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry}
    // Domestic doors still run the frontage/path code below, but not box geometry.
+   if(residentialPlot&&frontWall&&o.kind==='door'&&house){
+    const h=Math.min(floor-.35,o.y+.29),u0=o.u+o.w/2+.28,u1=o.u-o.w/2-.28
+    const lampU=[u0,u1].find(k=>k>.18&&k<len-.18&&!openings.some(a=>a!==o&&Math.abs(a.u-k)<a.w/2+.18&&Math.abs(a.y-h)<a.h/2+.16))
+    if(lampU!==undefined){detail(lampU,h,.12,[.20,.36,.20],new T.Color(0x4c514b));entryLamps.push({p:at(lampU,h,.245),s:[.13,.225,.15],ry});detail(lampU,h+.16,.18,[.24,.055,.25],new T.Color(0x38403a))}
+   }
    if(domesticAtlas&&lod==='mid')continue
    if(lod==='mid'){
     // One quad (two triangles) instead of a six-sided box at this distance. Preserve opening layout and night lights.
@@ -360,9 +368,9 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      if(arch.kind==='house'&&frontWall&&roadIndex){
       const doorStart=at(u,0,signature?2.25:.65),start:Point=[doorStart[0],doorStart[2]]
       const path=entrancePath(start,[nx,nz],(x,z)=>roadIndex!.clearance(x,z,48),(x,z)=>index.blocked(x,z,.53)||(local?.water??[]).some(p=>inPolygon(x,z,p.points))||Math.abs(g(x,z)-g(...start))>2.1)
-      if(path&&!(local?.trees??[]).some(p=>distSegment(p[0],p[1],path[0],path[1])<.83))strip(batches.concrete,path[0],path[1],.88,.105)
+      if(!residentialPlot&&path&&!(local?.trees??[]).some(p=>distSegment(p[0],p[1],path[0],path[1])<.83))strip(batches.concrete,path[0],path[1],.88,.105)
       // Foundational planting is confined near the facade; no invented parcel boundaries.
-      for(const side of (signature?[]:[-1,1]))for(const d of [1.65,2.5]){const k=u+side*d;if(k<.65||k>len-.65)continue;const p=at(k,0,.77)
+      for(const side of (signature||residentialPlot?[]:[-1,1]))for(const d of [1.65,2.5]){const k=u+side*d;if(k<.65||k>len-.65)continue;const p=at(k,0,.77)
        if(index.blocked(p[0],p[2],.52)||roadIndex.clearance(p[0],p[2])<2.0||(local?.water??[]).some(a=>inPolygon(p[0],p[2],a.points)))continue
        const r=seeded(featureSeed(p[0],p[2],42)),h=.31+r()*.22;gardens.push({p:[p[0],g(p[0],p[2])+h*.79,p[2]],s:[.45+r()*.19,h,.44+r()*.18],ry:r()*6.28,color:new T.Color().setHSL(.20+r()*.07,.32+r()*.15,.25+r()*.12)})
       }
@@ -482,6 +490,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(shopWindows.p.length){const m=shopWindows.mesh(materials.shopWindow);m.name='townscape-storefront-glazing';m.castShadow=false;layer.add(m)}
  if(shopSigns.p.length){const m=shopSigns.mesh(materials.shopSign);m.name='craft-storefront-signs';m.castShadow=false;layer.add(m)}
  if(displayWindows.length){const m=instances(box,materials.displayGlass??materials.glass,displayWindows,false);m.name=shopWindows.p.length?'townscape-storefront-glazing-fallback':'townscape-storefront-glazing';layer.add(m)}
+ if(entryLamps.length){const m=instances(box,materials.lamp,entryLamps,false);m.name='residential-entry-lanterns';layer.add(m)}
  add(box,materials.frame,frames);add(box,materials.glass,windows,false);add(box,materials.litGlass,litWindows,false);add(box,materials.door,doors)
  add(column,materials.metal,lamps,true);if(lampHeads.length){const heads=instances(box,materials.lamp,lampHeads,true);heads.name='streetlight-heads';layer.add(heads)}
  add(box,plain,towers);if(towerRoofs.length)add(new T.ConeGeometry(1,1,5),plain,towerRoofs);add(box,plain,clockFaces)
@@ -581,11 +590,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(contact.p.length&&materials.treeContact){const mesh=contact.mesh(materials.treeContact);mesh.name='tree-root-contact';mesh.castShadow=false;mesh.receiveShadow=false;mesh.renderOrder=1;layer.add(mesh)}
  if(regional&&local?.cellBounds)layer.add(buildInfrastructure(w,local,lod))
  if(regional&&local?.cellBounds&&roadIndex&&lod!=='far'){
-  const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials)
-  const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
-  const front=buildFrontages(w,local,lod,index,roadIndex,[...obstacles,...street.userData.obstacles??[],...parks.userData.obstacles??[],...marks.userData.obstacles??[]])
-  const propList=[...obstacles,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]
-  layer.add(street,parks,marks,front,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,propList),buildForestFloor(w,local,lod,index,roadIndex,propList))
+  const street=buildStreetscape(w,local,lod,index,roadIndex),parks=buildPublicSpaces(w,local,lod,materials),yards=buildResidentialYards(w,local,lod,materials,roadIndex,mobile),yardExclusions=yards.userData.exclusions as Obstacle[]
+  const marks=buildRoadMarks(w,local,lod,index,roadIndex,[...obstacles,...yardExclusions,...street.userData.obstacles??[],...parks.userData.obstacles??[]])
+  const front=buildFrontages(w,local,lod,index,roadIndex,[...obstacles,...yardExclusions,...street.userData.obstacles??[],...parks.userData.obstacles??[],...marks.userData.obstacles??[]])
+  const propList=[...obstacles,...yardExclusions,...street.userData.obstacles??[],...marks.userData.obstacles??[],...front.userData.obstacles??[],...parks.userData.obstacles??[]]
+  layer.add(street,parks,marks,front,yards,buildCrossings(w,local,lod),buildShoreline(w,local,lod,index,roadIndex),buildVerge(w,local,lod,index,roadIndex,propList),buildForestFloor(w,local,lod,index,roadIndex,propList))
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex,localNames))
  }

@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 27 — Signature residences (v0.27.0)**
+**Milestone 28 — Residential streetscapes (v0.28.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.27.0)
+## Android APK — controller edition (offline, v0.28.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M28 — Residential streetscapes
+
+Three connected source-road residential corridor studies on Church, Spring and Victoria streets add original landscaping to 44 mapped homes: 35 entrance paths, 34 inferred drive approaches, 41 planting beds, 24 picket-fence sections, 15 hedges and 18 mown lawn panels. Drive aprons follow terrain and meet the existing street shoulders; nearby curb relief is interrupted at inferred driveway mouths. Original entrance lanterns respond to simulated night lighting. New detail is batched, simplified at mid distance and omitted at far distance. Select **Residential block study** in Travel. These are inferred yard layouts, not surveyed property boundaries or actual driveways. See [RESIDENTIAL_BLOCKS.md](RESIDENTIAL_BLOCKS.md).
+
+![Spring Street connected residential study, production mobile High WebGL capture](docs/m28-spring-mobile-high.jpg)
+
+[Church Street](docs/m28-church-mobile-high.jpg) · [Victoria Street East](docs/m28-victoria-mobile-high.jpg) · [Maritime residence and yard, Balanced](docs/m28-maritime-yard-balanced.jpg) · [Residential dusk](docs/m28-lantern-dusk.jpg)
 
 ## M27 — Signature residences
 

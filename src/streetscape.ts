@@ -1,3 +1,4 @@
+import {yardPlacementIndex} from './residential-blocks.ts'
 import * as T from 'three'
 import {ground,distSegment,inPolygon,featureSeed,seeded,type Point,type Overview,SpatialIndex,RoadIndex} from './world.ts'
 import {woodlandAt} from './landscape.ts'
@@ -12,8 +13,8 @@ export type StreetPlan={poles:Prop[];spans:[Prop,Prop][];signs:Sign[];sleepers:P
 export function planStreetscape(w:Overview,tile:TilePayload,index:SpatialIndex,roads:RoadIndex):StreetPlan{
  const out:StreetPlan={poles:[],spans:[],signs:[],sleepers:[],parking:[],grass:[]},b=tile.cellBounds
  if(!b)return out
- const waters=tile.water??[],g=(x:number,z:number)=>ground(w.terrain,x,z)
- const fits=(x:number,z:number,pad=.38)=>x>=w.bounds[0]+pad&&x<=w.bounds[2]-pad&&z>=w.bounds[1]+pad&&z<=w.bounds[3]-pad&&!index.blocked(x,z,pad)&&!waters.some(p=>inPolygon(x,z,p.points))
+ const yards=yardPlacementIndex(w),waters=tile.water??[],g=(x:number,z:number)=>ground(w.terrain,x,z)
+ const fits=(x:number,z:number,pad=.38)=>x>=w.bounds[0]+pad&&x<=w.bounds[2]-pad&&z>=w.bounds[1]+pad&&z<=w.bounds[3]-pad&&!index.blocked(x,z,pad)&&!yards.blocked(x,z,pad)&&!waters.some(p=>inPolygon(x,z,p.points))
  // Keep very near, illustrative furniture out of the regional camera sightlines.
  const viewClear=(x:number,z:number)=>regionalStudiesFor(w).every(s=>{const dx=s.focus[0]-s.point[0],dz=s.focus[1]-s.point[1],n=Math.hypot(dx,dz)||1,far:Point=[s.point[0]+dx/n*Math.min(n,10),s.point[1]+dz/n*Math.min(n,10)];return Math.hypot(x-s.point[0],z-s.point[1])>2.3&&distSegment(x,z,s.point,far)>.85})
  const close=(list:Prop[],x:number,z:number,d:number)=>list.some(p=>Math.hypot(p.x-x,p.z-z)<d)

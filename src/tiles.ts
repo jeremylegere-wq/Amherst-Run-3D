@@ -1,3 +1,4 @@
+import {planResidentialBlocks} from './residential-blocks.ts'
 import {planSignatureVisits} from './signature-residences.ts'
 import {planTownscapeStudies,planResidentialStudy} from './townscape.ts'
 import {buildDistrictField,planDistrictStops,validDistrictField} from './districts.ts'
@@ -140,7 +141,9 @@ export function partitionTown(w:World,size=TOWN_TILE_SIZE){
   return false
  }
  const districtStops=planDistrictStops(w,districtField,index,roads,nearTree),townscapeStudies=planTownscapeStudies({...w,districtField},index,roads,nearTree)
- const overview:Overview={...rest,parkVisits,parkPaths,districtField,districtStops,townscapeStudies,signatureVisits:planSignatureVisits({...w,districtField},index,roads,nearTree),residentialStudy:planResidentialStudy({...w,districtField},index,roads,nearTree),buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
+ const signatureVisits=planSignatureVisits({...w,districtField},index,roads,nearTree)
+ const blocks=planResidentialBlocks({...w,districtField,signatureVisits,districtStops},index,roads,nearTree,p=>slot(...p).tile.cellBounds!)
+ const overview:Overview={...rest,residentialPlots:blocks.plots,blockVisits:blocks.visits,parkVisits,parkPaths,districtField,districtStops,townscapeStudies,signatureVisits,residentialStudy:planResidentialStudy({...w,districtField},index,roads,nearTree),buildings:w.buildings.map(({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity})=>({points,name,height,landmark,tower,steeple,lidar,buildingType,amenity}))}
  const manifest:TileManifest={version:2,size,overview,tiles:[...descriptors.values()],stats:{candidates:w.trees.length,trees,buildings:w.buildings.length}}
  return {manifest,payloads}
 }

@@ -1,18 +1,19 @@
+import {plotSurfaceIndex} from './residential-blocks.ts'
 import * as T from 'three'
 import {ground,featureSeed,seeded,SpatialIndex,RoadIndex,distSegment,type Point,type Overview} from './world.ts'
 import {woodlandAt} from './landscape.ts'
 import type {RenderQuality} from './quality.ts'
 export const GRASS_LIMIT=6200
 export type GrassTuft={x:number;z:number;y:number;height:number;width:number;angle:number;color:[number,number,number]}
-export type GroundClearance={roads:RoadIndex;buildings:SpatialIndex;surfaces:SpatialIndex;rails:Point[][];paths:Overview['parkPaths']}
-export function groundClearance(w:Overview):GroundClearance{return {roads:new RoadIndex(w.roads),buildings:new SpatialIndex(w.buildings),surfaces:new SpatialIndex([...w.water,...w.parking]),rails:w.rails,paths:w.parkPaths}}
+export type GroundClearance={roads:RoadIndex;buildings:SpatialIndex;surfaces:SpatialIndex;yards?:SpatialIndex;lawns?:SpatialIndex;rails:Point[][];paths:Overview['parkPaths']}
+export function groundClearance(w:Overview):GroundClearance{return {roads:new RoadIndex(w.roads),buildings:new SpatialIndex(w.buildings),surfaces:new SpatialIndex([...w.water,...w.parking]),yards:plotSurfaceIndex(w),lawns:plotSurfaceIndex(w,true),rails:w.rails,paths:w.parkPaths}}
 export function planGrass(w:Overview,anchor:Point,quality:RenderQuality,clear:GroundClearance):GrassTuft[]{
  const radius=quality==='ultra'?43:quality==='high'?35:quality==='balanced'?26:18,step=quality==='ultra'?.64:quality==='high'?.76:quality==='balanced'?.93:1.18,tufts:GrassTuft[]=[],nearRadius=quality==='ultra'?12:quality==='high'?10:quality==='balanced'?7:0
  const grids=[{spacing:step,min:nearRadius,max:radius,short:false},{spacing:.33,min:0,max:nearRadius,short:true}]
  for(const grid of grids){if(grid.max<=0)continue;const step=grid.spacing;for(let i=Math.ceil((anchor[0]-grid.max)/step);i<=(anchor[0]+grid.max)/step;i++)for(let j=Math.ceil((anchor[1]-grid.max)/step);j<=(anchor[1]+grid.max)/step;j++){
   const r=seeded(featureSeed(i,j,grid.short?73429:73219)),x=(i+(r()-.5)*.76)*step,z=(j+(r()-.5)*.76)*step,dist=Math.hypot(x-anchor[0],z-anchor[1]);if(dist>grid.max||dist<grid.min||x<w.bounds[0]+1||x>w.bounds[2]-1||z<w.bounds[1]+1||z>w.bounds[3]-1)continue
   if(dist>radius*.6&&r()<(dist/radius-.6)*1.35)continue
-  const road=clear.roads.clearance(x,z,12);if(road<1.85||clear.buildings.blocked(x,z,.26)||clear.surfaces.blocked(x,z,.35)||clear.rails.some(l=>l.slice(1).some((b,k)=>distSegment(x,z,l[k],b)<2.65))||clear.paths?.some(p=>distSegment(x,z,p.a,p.b)<p.width/2+.38))continue
+  const road=clear.roads.clearance(x,z,12);if(road<1.85||clear.yards?.blocked(x,z,.25)||clear.lawns?.blocked(x,z,.15)||clear.buildings.blocked(x,z,.26)||clear.surfaces.blocked(x,z,.35)||clear.rails.some(l=>l.slice(1).some((b,k)=>distSegment(x,z,l[k],b)<2.65))||clear.paths?.some(p=>distSegment(x,z,p.a,p.b)<p.width/2+.38))continue
   const wood=!!woodlandAt(w.terrain,x,z),verge=road<5,h=grid.short?(.065+r()*.10):(verge?.14:wood?.19:.11)+r()*(verge?.16:wood?.22:.13),t=r(),tone:[number,number,number]=[.19+t*.13,.29+t*.17,.105+t*.065]
   tufts.push({x,z,y:ground(w.terrain,x,z)+.035,height:h,width:grid.short?.24+r()*.14:.28+r()*.22,angle:r()*Math.PI*2,color:tone})
  }}

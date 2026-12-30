@@ -1,3 +1,4 @@
+import {plotFor} from './residential-blocks.ts'
 import {signatureFor} from './signature-residences.ts'
 import {houseDesign,houseOpenings} from './house-design.ts'
 import {townscapePlan,townscapeOpenings} from './townscape.ts'
@@ -43,7 +44,7 @@ export function planFrontages(w:Overview,tile:TilePayload,index:SpatialIndex,roa
  }
  for(const building of tile.buildings){
   if(out.length>=65)break
-  const plan=townscapePlan(building,districtAt(w.districtField,...center(building.points))),arch=plan.architecture;if(building.landmark||signatureFor(building)||!['house','industrial','commercial'].includes(arch.kind))continue
+  const plan=townscapePlan(building,districtAt(w.districtField,...center(building.points))),arch=plan.architecture;if(building.landmark||plotFor(w,building)||signatureFor(building)||!['house','industrial','commercial'].includes(arch.kind))continue
   const p=building.points,edge=facingEdge(building,roads);if(edge<0)continue
   const a=p[edge],q=p[(edge+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);if(len<5)continue
   const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1,ux=dx/len,uz=dz/len,nx=uz*sign,nz=-ux*sign,angle=Math.atan2(-uz,ux),seed=featureSeed(...center(p),761),r=seeded(seed)
