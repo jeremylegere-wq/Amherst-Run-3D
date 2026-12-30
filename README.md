@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 25 — Maritime streetscape and modern rendering (v0.25.0)**
+**Milestone 26 — Architectural relief and mobile foliage (v0.26.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.25.0)
+## Android APK — controller edition (offline, v0.26.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M26 — Architectural relief and mobile foliage
+
+Original three-sided residential bay windows, deeper window casings and sills, small cleared planting islands, and denser, textured mobile tree crowns. The authored details use the existing material batches, mapped building footprints and elevation model. Travel to **Victorian residence study · Wellington St** to inspect a source-map-selected house. This is an in-place update to the controller edition, signed using the same development certificate. See [RESIDENTIAL_CRAFT.md](RESIDENTIAL_CRAFT.md) for actual captures, performance measurements and limitations.
+
+![Milestone 26 Wellington Street house study, actual mobile High-quality WebGL capture](docs/m26-residence-mobile-high.jpg)
+
+[Academy St on Balanced](docs/m26-academy-mobile.jpg) · [Woodland edge on Balanced](docs/m26-woodland-mobile.jpg)
 
 ## M25 — Maritime residential glow-up
 

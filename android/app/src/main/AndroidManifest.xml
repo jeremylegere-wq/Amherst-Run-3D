@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.amherstrun.game.controller" android:versionCode="250" android:versionName="0.25.0">
+    package="com.amherstrun.game.controller" android:versionCode="260" android:versionName="0.26.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
     <application android:label="Amherst Run 3D Controller" android:icon="@drawable/icon"

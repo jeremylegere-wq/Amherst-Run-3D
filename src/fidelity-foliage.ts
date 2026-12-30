@@ -51,3 +51,47 @@ export function foliageTexture(kind:'broadleaf'|'conifer'){
  }
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;return tex
 }
+
+/** Mobile foliage shells: ten short sprays (20 triangles) for broadleaf and
+ * four crossed sprays (8 triangles) for needles. A recessed core covers gaps. */
+export function mobileCrownGeometry(kind:'broadleaf'|'conifer'='broadleaf'){
+ const p:number[]=[],uv:number[]=[],n:number[]=[]
+ const quad=(c:T.Vector3,a:T.Vector3,b:T.Vector3,normal:T.Vector3)=>{
+  const v=[c.clone().sub(a).sub(b),c.clone().add(a).sub(b),c.clone().add(a).add(b),c.clone().sub(a).add(b)]
+  for(const i of [0,1,2,0,2,3]){
+   const q=v[i];if(q.length()>1.12)q.multiplyScalar(1.12/q.length())
+   p.push(q.x,q.y,q.z);uv.push(i===0||i===3?0:1,i<2?0:1)
+   const norm=normal.clone().lerp(q.clone().normalize(),kind==='broadleaf'?.72:.34).normalize();n.push(norm.x,norm.y,norm.z)
+  }
+ }
+ if(kind==='broadleaf'){
+  for(let i=0;i<8;i++){
+   const y=1-2*(i+.5)/8,a=i*2.399963,rad=Math.sqrt(1-y*y),dir=new T.Vector3(Math.cos(a)*rad,y,Math.sin(a)*rad)
+   const side=new T.Vector3().crossVectors(new T.Vector3(0,1,0),dir).normalize(),up=new T.Vector3().crossVectors(dir,side).normalize()
+   quad(dir.clone().multiplyScalar(.55),side.multiplyScalar(.66),up.multiplyScalar(.65),dir)
+  }
+  for(const a of [0,Math.PI/2])quad(new T.Vector3(),new T.Vector3(Math.cos(a)*.85,0,Math.sin(a)*.85),new T.Vector3(0,.85,0),new T.Vector3(0,1,0))
+ }else for(let j=0;j<4;j++){
+  const a=j*Math.PI/4,x=Math.cos(a),z=Math.sin(a)
+  quad(new T.Vector3(),new T.Vector3(x*.82,0,z*.82),new T.Vector3(0,.96,0),new T.Vector3(-z,.35,x).normalize())
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.computeBoundingSphere();return g
+}
+/** Original, softly lit leafy volume baked into one shared 256px cutout texture.
+ * Many small overlapping leaves break the silhouette while mipmaps retain the larger lobes. */
+export function mobileCrownTexture(conifer:boolean){
+ const size=256,c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d')!,r=seeded(conifer?28251:79824)
+ const clusters=Array.from({length:21},(_,i)=>{
+  const a=i*2.399963,rad=i<2?0:.19+.52*r(),x=Math.cos(a)*rad,y=Math.sin(a)*rad
+  return {x,y,s:.18+r()*.15}
+ }).sort((a,b)=>b.y-a.y)
+ for(const q of clusters)for(let i=0;i<190;i++){
+  const a=r()*Math.PI*2,rad=Math.sqrt(r())*q.s,x=q.x+Math.cos(a)*rad,y=q.y+Math.sin(a)*rad
+  if(conifer?Math.abs(x)>(.57+.37*y)*(1+.12*Math.sin(y*25))||Math.abs(y)>.86:Math.hypot(x,y)>.92+.045*Math.sin(Math.atan2(y,x)*9))continue
+  const light=Math.max(100,Math.min(251,193-39*y+21*Math.sin(q.x*13+q.y*16)+44*(r()-.5))),d=conifer?3.2+r()*4.7:2.1+r()*4.4
+  ctx.fillStyle='rgb('+Math.round(light)+','+Math.round(Math.min(255,light+8))+','+Math.round(light*.88)+')'
+  ctx.beginPath();ctx.ellipse(128+x*126,128+y*126,d,d*(conifer?.32:.58),a,0,Math.PI*2);ctx.fill()
+ }
+ const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;return map
+}

@@ -201,6 +201,7 @@ async function boot(){
   scenic.set('study:'+study.id,{x:study.point[0],z:study.point[1],yaw:Math.atan2(study.point[0]-study.focus[0],study.point[1]-study.focus[1]),pitch:study.pitch})
   const option=document.createElement('option');option.value='scene:study:'+study.id;option.textContent=study.label;visit.append(option)
  }
+ const residence=world.residentialStudy;if(residence){const [x,z]=residence.point, [a,b]=residence.focus;scenic.set('residence',{x,z,yaw:Math.atan2(x-a,z-b),pitch:residence.pitch});const option=document.createElement('option');option.value='scene:residence';option.textContent=residence.label;visit.append(option)}
  // Select survey-tagged, road-adjacent examples instead of arbitrary hard-coded tourist positions.
  for(const [tag,label] of [['house','Residential street'],['commercial','Commercial streetscape'],['industrial','Industrial streetscape']]){
   const candidates=world.buildings.filter(b=>(tag==='commercial'?['commercial','retail'].includes(b.buildingType??''):b.buildingType===tag)&&!b.landmark&&footprintArea(b.points)>(tag==='house'?55:tag==='commercial'?90:180)&&b.points.length>=4&&Math.hypot(...center(b.points))>(tag==='house'?420:tag==='commercial'?120:900)&&roadIndex.distance(...center(b.points),100,true)<55).sort((a,b)=>Math.hypot(...center(a.points))-Math.hypot(...center(b.points)))

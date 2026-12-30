@@ -1,5 +1,6 @@
 import {treeImpostorGeometry,type Occluder} from './mobile-performance.ts'
-import {foliageShell} from './fidelity-foliage.ts'
+import {bayPlan,gardenPlan} from './residential-craft.ts'
+import {foliageShell,mobileCrownGeometry} from './fidelity-foliage.ts'
 import {shopPlan,shopOpenings,atlasUV,SHOP_GLASS_ATLAS,SHOP_SIGN_ATLAS} from './storefront.ts'
 import {wallBands} from './material-craft.ts'
 import {houseDesign,houseOpenings,windowCell,doorCell,porchPlan,atticWindow} from './house-design.ts'
@@ -105,6 +106,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }disk(as,road.points.at(-1)!,width/2,.25)}
  for(const line of rails)for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1];if(regional){strip(batches.gravel,a,b,4.75,.026);strip(batches.gravel,a,b,3.95,.061)}strip(batches.gravel,a,b,3.4,.095);for(const offset of [-.74,.74]){if(regional&&lod!=='far')strip(batches.rail,a,b,.15,.175,offset);strip(batches.rail,a,b,.09,.199,offset)}}}
  if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g,true))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
+ const yardSurfaces=new SpatialIndex([...(local?.water??[]),...(local?.parking??[]),...(local?.parks??[])])
  const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
  const foundationShade=new Batch(),canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
@@ -216,7 +218,51 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     }
    }
   }
+  // Three-sided bay and miniature roof use the same siding, roof and sash batches.
+  // Render in both residential LODs to avoid popping; keep inferred extensions off roads.
+  let bay=house&&domesticAtlas&&frontWall&&roadIndex?bayPlan(house,len,floor,openings,featureSeed(...mid,0x52a8)):null
+  const exteriorClear=(u:number,d:number)=>{
+   const v=at(u,0,d),x=v[0],z=v[2],bounds=local?.cellBounds
+   return !!roadIndex&&(!bounds||(x>bounds[0]+.2&&z>bounds[1]+.2&&x<bounds[2]-.2&&z<bounds[3]-.2))&&!index.blocked(x,z,.15)&&!yardSurfaces.blocked(x,z,.22)&&roadIndex.clearance(x,z,26)>1.85&&Math.abs(g(x,z)-base)<.75&&!(local?.trees??[]).some(t=>Math.hypot(t[0]-x,t[1]-z)<.57)&&!(local?.rails??[]).some(l=>l.slice(1).some((q,k)=>distSegment(x,z,l[k],q)<2.5))
+  }
+  if(bay){
+   const {u,w,face,depth,bottom,top,cap,window}=bay
+   if(![-w/2,0,w/2].every(t=>exteriorClear(u+t,depth+.18)))bay=null
+   else {
+    const shape:[number,number][]=[[u-w/2,.045],[u-face/2,depth],[u+face/2,depth],[u+w/2,.045]],uv:Point[]=[[0,0],[1,0],[1,1],[0,1]]
+    for(let k=0;k<3;k++){
+     const [a,ad]=shape[k],[b,bd]=shape[k+1],v=[at(a,bottom,ad),at(b,bottom,bd),at(b,top,bd),at(a,top,ad)] as V[]
+     wall.quad(v[0],v[1],v[2],v[3],[[0,0],[(b-a)/2,0],[(b-a)/2,(top-bottom)/2],[0,(top-bottom)/2]],col)
+     const pad=k===1?.11:.08,lo=window.y-window.h/2-.08,hi=window.y+window.h/2+.08
+     const pa=a+(b-a)*pad,pb=b-(b-a)*pad,da=ad+(bd-ad)*pad+.035,db=bd-(bd-ad)*pad+.035
+     const vv=[at(pa,lo,da),at(pb,lo,db),at(pb,hi,db),at(pa,hi,da)] as V[]
+     domesticWindows.quad(vv[0],vv[1],vv[2],vv[3],atlasUV(windowCell(house!,featureSeed(...mid,0x34fa+k),k===1),HOUSE_GLASS_ATLAS,sign),white)
+     const capV=[at(a,top,ad+.07),at(b,top,bd+.07),at(b,cap,.03),at(a,cap,.03)] as V[]
+     roofBatch.quad(capV[0],capV[1],capV[2],capV[3],capV.map(uvRoof),roofColor)
+     // Close the underside and add visible continuous sill.
+     const bottomV=[at(a,bottom,ad),at(b,bottom,bd),at(b,bottom,.015),at(a,bottom,.015)] as V[]
+     wall.quad(bottomV[0],bottomV[1],bottomV[2],bottomV[3],uv,col)
+    }
+    detail(u,bottom+.04,depth-.04,[face+.14,.11,.18],trim)
+    detail(u,top-.07,depth-.04,[face+.17,.12,.18],trim)
+    const c=at(u,0,depth*.52);obstacles.push({x:c[0],z:c[2],halfX:face*.5,halfZ:depth*.49,angle:ry})
+   }
+  }
+  if(house&&frontWall&&roadIndex&&local&&lod==='near'){
+   for(const bed of gardenPlan(house,len,openings,featureSeed(...mid,0x44a1),exteriorClear,bay)){
+    const {u,d,w,depth}=bed,v=[at(u-w/2,0,d-depth/2),at(u+w/2,0,d-depth/2),at(u+w/2,0,d+depth/2),at(u-w/2,0,d+depth/2)] as V[],color=new T.Color(0x5b4b3a)
+    transportTri(batches.streetWear,v[0],v[1],v[2],.112,flatUV,()=>[color.r,color.g,color.b])
+    transportTri(batches.streetWear,v[0],v[2],v[3],.112,flatUV,()=>[color.r,color.g,color.b])
+    const rr=seeded(featureSeed(...mid,Math.round(u*100)))
+    for(let k=0;k<Math.floor(w/.45);k++){const q=at(u-w/2+.27+k*.45,0,d+(rr()-.5)*.22),h=.22+rr()*.22
+     gardens.push({p:[q[0],g(q[0],q[2])+h*.72,q[2]],s:[.25+rr()*.11,h,.26],ry:rr()*6.28,color:new T.Color().setHSL(.22+rr()*.08,.34+rr()*.18,.28+rr()*.11)})
+     if(rr()<.65)for(let n=0;n<3;n++){const t=rr()*6.28;gardens.push({p:[q[0]+Math.cos(t)*.14,g(q[0],q[2])+h*1.63,q[2]+Math.sin(t)*.14],s:[.075,.057,.075],ry:t,color:new T.Color([0xdab071,0xe3bec2,0xe3ded0,0xc28e9e][Math.floor(rr()*4)])})}
+    }
+    const c=at(u,0,d);obstacles.push({x:c[0],z:c[2],halfX:w*.5,halfZ:depth*.5,angle:ry})
+   }
+  }
   for(const o of openings){
+   if(bay?.window===o)continue
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
    if(display&&storefront?.panels.some(p=>p.kind==='glass'&&p.u===u))continue
    if(domesticAtlas&&(o.kind==='window'||o.kind==='door')){
@@ -225,7 +271,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     const coords=[at(u-w/2,y-h/2,.07),at(u+w/2,y-h/2,.07),at(u+w/2,y+h/2,.07),at(u-w/2,y+h/2,.07)] as V[]
     domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white)
     if(o.kind==='window'){
-     if(lod==='near'&&!mobile&&frontWall&&house!.family==='victorian')detail(u,y-h/2-.026,.09,[w+.10,.055,.17],trim)
+     if(lod==='near'&&frontWall&&house!.family!=='simple'){
+      detail(u,y-h/2-.025,.09,[w+.14,.067,.21],trim)
+      if(house!.family==='victorian'||house!.family==='classical')detail(u,y+h/2+.045,.09,[w+.18,.095,.19],trim)
+      if(house!.family==='vernacular'&&w<1.55&&featureSeed(...mid,0x34a)%3===0&&u-w/2>.45&&u+w/2<len-.45)
+       for(const side of [-1,1])detail(u+side*(w/2+.12),y,.045,[.22,h*.95,.085],new T.Color([0x526760,0x57626b,0x65594f][featureSeed(...mid,0x32a)%3]))
+     }
      continue
     }
    }
@@ -366,7 +417,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   add(box,new T.MeshStandardMaterial({roughness:.86}),memorial);if(benchSlats.length)add(box,new T.MeshStandardMaterial({color:0x87694c,roughness:.8}),benchSlats);add(box,materials.metal,benchLegs)
  }
  add(box,plain,details,!regional&&lod==='near')
- const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],broadShells:Inst[]=[],needleShells:Inst[]=[],woodParts:Inst[]=[],broadImpostors:Inst[]=[],needleImpostors:Inst[]=[],contact=new Batch()
+ const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],broadShells:Inst[]=[],needleShells:Inst[]=[],woodParts:Inst[]=[],broadImpostors:Inst[]=[],needleImpostors:Inst[]=[],mobileCrowns:Inst[]=[],mobileSpruces:Inst[]=[],contact=new Batch()
  const bark=materials.bark??new T.MeshStandardMaterial({color:0x63533d,roughness:1})
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
  const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'||mobile?0:1),cp=crown.attributes.position
@@ -384,6 +435,10 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     if(!mobile&&lod==='near'&&!p.card&&materials.canopyLeaves&&materials.needleLeaves){
      const isNeedle=p.shape==='needle';(isNeedle?needleShells:broadShells).push(v)
      if(!isNeedle)leaves.push({...v,s:[p.s[0]*.66,p.s[1]*.70,p.s[2]*.66] as V,color:v.color!.clone().multiplyScalar(.75)})
+    }else if(mobile&&lod==='near'&&!p.card&&materials.mobileCanopy&&materials.mobileSpruce){
+     (p.shape==='needle'?mobileSpruces:mobileCrowns).push({...v,color:v.color!.clone().multiplyScalar(1.24)})
+     // A recessed core prevents see-through seams but no longer defines the silhouette.
+     if(p.shape==='crown')leaves.push({...v,s:[p.s[0]*.56,p.s[1]*.65,p.s[2]*.56],color:v.color!.clone().multiplyScalar(.82)})
     }else {
      (p.card?leafCards:p.shape==='needle'?needles:leaves).push(v)
      // Two small textured card silhouettes per low-poly mobile broadleaf crown.
@@ -431,6 +486,8 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(needles.length){const needle=new T.ConeGeometry(1,2,lod==='far'?6:lod==='mid'?7:9,regional&&lod==='near'?3:1),p=needle.attributes.position;if(regional&&lod==='near'){for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),angle=Math.atan2(z,x),w=1+.075*Math.sin(angle*5+y*8);p.setXYZ(i,x*w,y,z*w)}needle.computeVertexNormals()}add(needle,lod==='near'?materials.foliage:new T.MeshStandardMaterial({roughness:.96}),needles);layer.children.at(-1)!.name='tree-needles'}
  if(broadShells.length){add(foliageShell('broadleaf'),materials.canopyLeaves,broadShells,true);layer.children.at(-1)!.name='fidelity-broadleaf-shells'}
  if(needleShells.length){add(foliageShell('conifer'),materials.needleLeaves,needleShells,true);layer.children.at(-1)!.name='fidelity-needle-boughs'}
+ if(mobileCrowns.length){add(mobileCrownGeometry(),materials.mobileCanopy,mobileCrowns,false);layer.children.at(-1)!.name='mobile-leafy-crown-volumes'}
+ if(mobileSpruces.length){add(mobileCrownGeometry('conifer'),materials.mobileSpruce,mobileSpruces,false);layer.children.at(-1)!.name='mobile-spruce-bough-volumes'}
  if(leafCards.length&&materials.leafCards){add(new T.PlaneGeometry(2,2),materials.leafCards,leafCards,false);layer.children.at(-1)!.name='tree-leaf-silhouettes'}
  if(contact.p.length&&materials.treeContact){const mesh=contact.mesh(materials.treeContact);mesh.name='tree-root-contact';mesh.castShadow=false;mesh.receiveShadow=false;mesh.renderOrder=1;layer.add(mesh)}
  if(regional&&local?.cellBounds)layer.add(buildInfrastructure(w,local,lod))

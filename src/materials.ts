@@ -2,7 +2,7 @@ import {treeImpostorMaterial} from './mobile-performance.ts'
 import {createStorefrontMaterials,createHouseWindowMaterial} from './storefront-art.ts'
 import * as T from 'three'
 import { seeded } from './world.ts'
-import {foliageTexture} from './fidelity-foliage.ts'
+import {foliageTexture,mobileCrownTexture} from './fidelity-foliage.ts'
 type Kind='bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
 const SIZE=512
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
@@ -98,6 +98,8 @@ export function makeMaterials(mobile=false){
  const leafCards=new T.MeshStandardMaterial({map:foliageTexture('broadleaf'),color:0xffffff,roughness:.94,side:T.DoubleSide,alphaTest:.42})
  const canopyLeaves=new T.MeshStandardMaterial({map:leafCards.map,color:0xffffff,roughness:.87,side:T.DoubleSide,alphaTest:.38,alphaToCoverage:true})
  const needleLeaves=new T.MeshStandardMaterial({map:foliageTexture('conifer'),color:0xffffff,roughness:.94,side:T.DoubleSide,alphaTest:.36,alphaToCoverage:true})
+ const mobileCanopy=new T.MeshStandardMaterial({map:mobile?mobileCrownTexture(false):leafCards.map,color:0xffffff,roughness:.95,side:T.DoubleSide,alphaTest:.40})
+ const mobileSpruce=new T.MeshStandardMaterial({map:mobile?mobileCrownTexture(true):needleLeaves.map,color:0xffffff,roughness:.95,side:T.DoubleSide,alphaTest:.40})
  const treeContact=new T.MeshBasicMaterial({map:contactTexture(),color:0x273321,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1})
  const foliageShader=(m:T.MeshStandardMaterial,key:string)=>{
   m.userData.windTime=windTime;m.userData.windStrength=windStrength;m.userData.leafLight=leafLight
@@ -115,7 +117,7 @@ export function makeMaterials(mobile=false){
   `)}
   m.customProgramCacheKey=()=>key
  }
- foliageShader(foliage,'amherst-foliage-wind-v2');foliageShader(leafCards,'amherst-leaf-silhouette-v1');foliageShader(canopyLeaves,'amherst-canopy-shell-v1');foliageShader(needleLeaves,'amherst-needle-boughs-v1')
+ foliageShader(foliage,'amherst-foliage-wind-v2');foliageShader(leafCards,'amherst-leaf-silhouette-v1');foliageShader(canopyLeaves,'amherst-canopy-shell-v1');foliageShader(needleLeaves,'amherst-needle-boughs-v1');foliageShader(mobileCanopy,'amherst-mobile-crown-v1');foliageShader(mobileSpruce,'amherst-mobile-spruce-v1')
  const bark=material('bark',0xffffff,false,.048)
  const lamp=plain(0x5d6056,.42,.15);lamp.emissive.setHex(0xffbb69);lamp.emissiveIntensity=0
  const litGlass=plain(0x435258,.22,.2);litGlass.emissive.setHex(0xffce8b);litGlass.emissiveIntensity=0
@@ -140,6 +142,6 @@ export function makeMaterials(mobile=false){
   m.customProgramCacheKey=()=> 'amherst-glazing-v1-'+strength
  }
  glazed(glass,.63);glazed(houseWindow,.35);glazed(displayGlass,.32);glazed(storefront.shopWindow,.22)
- return {foundationShade,mobileBroadTree:mobile?treeImpostorMaterial(false):leafCards,mobileNeedleTree:mobile?treeImpostorMaterial(true):needleLeaves,...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {foundationShade,mobileCanopy,mobileSpruce,mobileBroadTree:mobile?treeImpostorMaterial(false):leafCards,mobileNeedleTree:mobile?treeImpostorMaterial(true):needleLeaves,...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }
 

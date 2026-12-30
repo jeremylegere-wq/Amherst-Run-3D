@@ -1,7 +1,8 @@
-import {townscapeOpenings} from './townscape.ts'
+import {houseDesign,houseOpenings} from './house-design.ts'
+import {townscapePlan,townscapeOpenings} from './townscape.ts'
 import {regionalStudiesFor} from './regional-studies.ts'
 import * as T from 'three'
-import {architectureFor,facingEdge,facadeOpenings} from './architecture.ts'
+import {facingEdge,facadeOpenings} from './architecture.ts'
 import {districtAt,districtDefinition} from './districts.ts'
 import {center,distSegment,featureSeed,ground,seeded,SpatialIndex,RoadIndex,type Overview,type Point} from './world.ts'
 import {overlaps,type Obstacle} from './collision.ts'
@@ -41,12 +42,12 @@ export function planFrontages(w:Overview,tile:TilePayload,index:SpatialIndex,roa
  }
  for(const building of tile.buildings){
   if(out.length>=65)break
-  const arch=architectureFor(building);if(building.landmark||!['house','industrial','commercial'].includes(arch.kind))continue
+  const plan=townscapePlan(building,districtAt(w.districtField,...center(building.points))),arch=plan.architecture;if(building.landmark||!['house','industrial','commercial'].includes(arch.kind))continue
   const p=building.points,edge=facingEdge(building,roads);if(edge<0)continue
   const a=p[edge],q=p[(edge+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);if(len<5)continue
   const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1,ux=dx/len,uz=dz/len,nx=uz*sign,nz=-ux*sign,angle=Math.atan2(-uz,ux),seed=featureSeed(...center(p),761),r=seeded(seed)
   if(r()<.24)continue
-  const doors=townscapeOpenings(arch,len,building.height,true,facadeOpenings(arch,len,building.height,true,edge)).filter(o=>o.kind==='door'||o.kind==='garage')
+  const house=houseDesign(building,arch,plan.wallHeight,districtAt(w.districtField,...center(p))),doors=townscapeOpenings(arch,len,plan.wallHeight,true,house?houseOpenings(house,arch,len,plan.wallHeight,true,edge):facadeOpenings(arch,len,plan.wallHeight,true,edge)).filter(o=>o.kind==='door'||o.kind==='garage')
   const kind:Kind=arch.kind==='house'?(r()<.38?'fence':'bed'):arch.kind==='commercial'?'planter':'pallet',halfX=kind==='fence'?1.35:kind==='bed'?.95:kind==='pallet'?.9:.55,halfZ=kind==='fence'?.12:kind==='bed'?.48:kind==='pallet'?.7:.45
   for(const u of [len*.79,len*.19,len*.62]){
    if(u-halfX<.3||u+halfX>len-.3||doors.some(o=>Math.abs(o.u-u)<o.w/2+halfX+1.75))continue

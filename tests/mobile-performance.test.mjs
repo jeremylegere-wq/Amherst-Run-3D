@@ -59,11 +59,11 @@ test('measured woodland geometry: mobile near and far are cheaper while mapped t
  const root=new URL('../public/world/tiles/',import.meta.url),read=n=>readFileSync(new URL(n,root)),manifest=JSON.parse(read('manifest.json')),w=manifest.overview,t=w.terrain,raw=read('terrain-height.bin')
  t.heights=new Int16Array(t.nx*t.nz);for(let i=0;i<t.heights.length;i++)t.heights[i]=raw.readInt16LE(i*2);t.woodland=read('woodland.bin')
  const p=w.districtStops.find(s=>s.kind==='woodland').point,desc=manifest.tiles.find(d=>p[0]>=d.cellBounds[0]&&p[0]<d.cellBounds[2]&&p[1]>=d.cellBounds[1]&&p[1]<d.cellBounds[3]),tile=JSON.parse(read(desc.id+'.json'))
- const mat=new T.MeshStandardMaterial(),ms=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','stucco','metalSiding','roof','roofMetal','roofMembrane','displayGlass','grass','glass','frame','door','metal','lamp','litGlass','foliage','bark','leafCards','treeContact','canopyLeaves','needleLeaves','mobileBroadTree','mobileNeedleTree'].map(k=>[k,mat]))
+ const mat=new T.MeshStandardMaterial(),ms=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','stucco','metalSiding','roof','roofMetal','roofMembrane','displayGlass','grass','glass','frame','door','metal','lamp','litGlass','foliage','bark','leafCards','treeContact','canopyLeaves','needleLeaves','mobileBroadTree','mobileNeedleTree','mobileCanopy','mobileSpruce'].map(k=>[k,mat]))
  const index=new SpatialIndex(w.buildings),groups=[buildTile(w,tile,ms,index,'near'),buildTile(w,tile,ms,index,'near',true),buildTile(w,tile,ms,index,'far'),buildTile(w,tile,ms,index,'far',true)]
  const metrics=groups.map(g=>{let triangles=0,calls=0;g.traverse(o=>{if(o instanceof T.Mesh){const n=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;triangles+=n*(o instanceof T.InstancedMesh?o.count:1);calls++}});return {triangles:Math.round(triangles),calls}})
  console.log('Woodland tile',desc.id,'trees',tile.trees.length,'desktop-near/mobile-near/desktop-far/mobile-far',metrics)
  assert.ok(metrics[1].triangles<metrics[0].triangles*.65);assert.ok(metrics[3].triangles<metrics[2].triangles)
- assert.ok(!groups[1].getObjectByName('fidelity-broadleaf-shells'));assert.equal(groups[0].userData.obstacles.length,groups[1].userData.obstacles.length)
+ assert.ok(!groups[1].getObjectByName('fidelity-broadleaf-shells'));assert.ok(groups[1].getObjectByName('mobile-leafy-crown-volumes'));assert.ok(groups[1].getObjectByName('mobile-spruce-bough-volumes'));assert.equal(groups[0].userData.obstacles.length,groups[1].userData.obstacles.length)
  for(const g of groups)disposeTile(g,ms);mat.dispose()
 })

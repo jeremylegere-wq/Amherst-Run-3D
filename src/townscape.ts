@@ -1,3 +1,5 @@
+import {houseDesign,houseOpenings} from './house-design.ts'
+import {bayPlan} from './residential-craft.ts'
 import {architectureFor,footprintArea,facingEdge,facadeOpenings,type Architecture,type Opening} from './architecture.ts'
 import {districtAt,type DistrictKind} from './districts.ts'
 import {profileFor} from './heritage.ts'
@@ -173,4 +175,34 @@ export function eaveTrim(b:Building,plan:TownscapePlan):RoofStamp[]{
   out.push({kind:'coping',x:(a[0]+q[0])/2,z:(a[1]+q[1])/2,y:-.095,w:l-.07,h:.17,d:.18,angle:Math.atan2(-dz,dx),color:plan.architecture.trimColor})
  }
  return out
+}
+
+
+/** Find a clear street-level composition of a source footprint with an authored bay.
+ * The location is factual; the rendered architectural additions are illustrative. */
+export type ResidentialStudy={label:string;point:Point;focus:Point;pitch:number}
+export function planResidentialStudy(w:World,index:SpatialIndex,roads:RoadIndex,nearTree:(x:number,z:number,r:number)=>boolean):ResidentialStudy|null{
+ const surfaces=new SpatialIndex([...w.water,...w.parks,...w.parking]),candidates=[]
+ for(const b of w.buildings){
+  const mid=center(b.points),dist=Math.hypot(...mid)
+  if(b.landmark||profileFor(b)||dist>2400||roads.distance(...mid,50,true)>45)continue
+  const kind=w.districtField?districtAt(w.districtField,...mid):'mixed',plan=townscapePlan(b,kind),house=houseDesign(b,plan.architecture,plan.wallHeight,kind)
+  if(house?.family!=='victorian'||plan.shape==='flat'||plan.architecture.finish!=='siding'||plan.wallHeight>7.9||b.buildingType==='apartments')continue
+  const edge=facingEdge(b,roads);if(edge<0)continue
+  const a=b.points[edge],q=b.points[(edge+1)%b.points.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz),sign=Math.sign(b.points.reduce((s,p,i)=>s+p[0]*b.points[(i+1)%b.points.length][1]-p[1]*b.points[(i+1)%b.points.length][0],0)),ux=dx/len,uz=dz/len,nx=uz*sign,nz=-ux*sign
+  const openings=houseOpenings(house,plan.architecture,len,plan.wallHeight,true,edge),bay=bayPlan(house,len,plan.wallHeight,openings,featureSeed(...mid,0x52a8))
+  if(!bay)continue
+  if(![-bay.w/2,0,bay.w/2].every(t=>{const x=a[0]+ux*(bay.u+t)+nx*(bay.depth+.18),z=a[1]+uz*(bay.u+t)+nz*(bay.depth+.18);return !index.blocked(x,z,.15)&&!surfaces.blocked(x,z,.22)&&roads.clearance(x,z,26)>1.85&&!nearTree(x,z,.57)&&Math.abs(ground(w.terrain,x,z)-ground(w.terrain,...mid))<.75}))continue
+  candidates.push({a,ux,uz,nx,nz,len,b,plan,score:Math.min(len,19)*2+plan.wallHeight*3-dist*.007+(kind==='heritage'?12:0)+(b.buildingType==='house'?55:0)+(plan.shape==='cross'||plan.shape==='gable'?18:0)})
+ }
+ for(const {a,ux,uz,nx,nz,len,b,plan} of candidates.sort((a,b)=>b.score-a.score)){
+  const focus:Point=[a[0]+ux*len*.5,a[1]+uz*len*.5]
+  for(const d of [14,18,22,11,26])for(const offset of [4,-4,0,7,-7]){
+   const point:Point=[focus[0]+nx*d+ux*offset,focus[1]+nz*d+uz*offset],road=roads.nearest(...point,50)
+   if(!road||roads.clearance(...point,28)<.65||roads.distance(...point,35,true)>18||index.blocked(...point,.8)||surfaces.blocked(...point,.8)||nearTree(...point,1)||Math.abs(ground(w.terrain,...point)-ground(w.terrain,...focus))>2)continue
+   let clear=true;for(let t=.07;t<.99;t+=.07){const x=focus[0]+(point[0]-focus[0])*t,z=focus[1]+(point[1]-focus[1])*t;if(index.blocked(x,z,.35)||nearTree(x,z,.65)){clear=false;break}}
+   if(clear)return {label:'Victorian residence study · '+road,point,focus,pitch:Math.min(.18,Math.atan2(plan.wallHeight*.49-1.72,Math.hypot(d,offset)))}
+  }
+ }
+ return null
 }
