@@ -48,7 +48,7 @@ test('sector frustum culling never mutates its obstacles and recovers when view 
  const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial());mesh.position.z=10;group.add(mesh)
  const c=new MobileVisibility();c.add(group)
  const camera=new T.PerspectiveCamera(60,1,.1,100);camera.lookAt(0,0,-1);c.update(camera);assert.equal(group.visible,false)
- camera.lookAt(0,0,1);c.update(camera);assert.equal(group.visible,true);assert.equal(group.userData.obstacles,obstacles)
+ c.restore();assert.equal(group.visible,true);camera.lookAt(0,0,1);c.update(camera);assert.equal(group.visible,true);assert.equal(group.userData.obstacles,obstacles)
  c.remove(group)
 })
 

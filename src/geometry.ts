@@ -2,6 +2,7 @@ import {treeImpostorGeometry,type Occluder} from './mobile-performance.ts'
 import {foliageShell} from './fidelity-foliage.ts'
 import {shopPlan,shopOpenings,atlasUV,SHOP_GLASS_ATLAS,SHOP_SIGN_ATLAS} from './storefront.ts'
 import {wallBands} from './material-craft.ts'
+import {houseDesign,houseOpenings,windowCell,doorCell,porchPlan,atticWindow} from './house-design.ts'
 import {HOUSE_GLASS_ATLAS} from './storefront-art.ts'
 import {blendDistrictTint,districtAt} from './districts.ts'
 import {townscapePlan,roofAxes,roofTextureUV,interpretedRoof,roofStamps,eaveTrim,townscapeOpenings,canopyPlan,facadeBlocks} from './townscape.ts'
@@ -105,15 +106,16 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(const line of rails)for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1];if(regional){strip(batches.gravel,a,b,4.75,.026);strip(batches.gravel,a,b,3.95,.061)}strip(batches.gravel,a,b,3.4,.095);for(const offset of [-.74,.74]){if(regional&&lod!=='far')strip(batches.rail,a,b,.15,.175,offset);strip(batches.rail,a,b,.09,.199,offset)}}}
  if(parts.base&&regional&&local&&roadIndex&&lod!=='far'){for(const wear of planStreetWear(w,local,index,roadIndex))for(const t of streetWearTriangles(wear,lod,g,true))batches.streetWear.tri(...t.vertices,t.vertices.map(p=>flatUV(p)),new T.Color().setRGB(t.tone*.105,t.tone*.105,t.tone*.11))}
  const localNames=regional&&local&&roadIndex&&lod==='near'?planPlaceLabels(local.buildings,roadIndex,!!materials.shopWindow):[],namedFronts=new Set(localNames.filter(l=>l.styleIndex!==undefined).map(l=>l.anchor.join(',')))
- const canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
+ const foundationShade=new Batch(),canopyMesh=new Batch(),shopWindows=new Batch(),shopSigns=new Batch(),domesticWindows=new Batch(),roofDetails:Inst[]=[],townDetails:Inst[]=[],displayWindows:Inst[]=[];
  const heritage=new Heritage(), gardens:Inst[]=[],details:Inst[]=[], frames:Inst[]=[],windows:Inst[]=[],litWindows:Inst[]=[],doors:Inst[]=[],towers:Inst[]=[],towerRoofs:Inst[]=[],clockFaces:Inst[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),plan=regional&&!profile?townscapePlan(b,w.districtField?districtAt(w.districtField,...mid):'mixed'):undefined,floor=plan?.wallHeight??massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
  const arch=plan?.architecture??(regional?architectureFor(b):undefined)
+ const house=arch&&!profile?houseDesign(b,arch,floor,w.districtField?districtAt(w.districtField,...mid):'mixed'):null
  const wallKind=profile?.kind==='museum'?'siding':profile?.kind==='market'?'brick':!profile&&arch?arch.finish:b.material==='sandstone'?'sandstone':b.material==='brick'?'brick':'siding',wall=batches[wallKind],col=Array.isArray(b.color)?new T.Color().setRGB(b.color[0]/255,b.color[1]/255,b.color[2]/255,T.SRGBColorSpace):new T.Color((wallKind==='siding'?houseColors:brickColors)[Math.floor(r()*(wallKind==='siding'?houseColors.length:brickColors.length))])
- if(arch&&!profile&&!Array.isArray(b.color))col.setHex(arch.wallColor);if(profile)col.setHex(profile.stone)
+ if(arch&&!profile&&!Array.isArray(b.color))col.setHex(house?.color??arch.wallColor);if(profile)col.setHex(profile.stone)
  const roofColor=Array.isArray(b.roofColor)?new T.Color().setRGB(b.roofColor[0]/255,b.roofColor[1]/255,b.roofColor[2]/255,T.SRGBColorSpace):new T.Color([0x5e6062,0x494d50,0x71655a,0x59606b][Math.floor(r()*4)])
- if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(arch.roofColor);if(profile)roofColor.setHex(profile.roofColor)
+ if(arch&&!Array.isArray(b.roofColor))roofColor.setHex(house?.roof??arch.roofColor);if(profile)roofColor.setHex(profile.roofColor)
  const sign=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)>0?1:-1
  const front=profile?streetEdge(b,w):roadIndex?facingEdge(b,roadIndex):-1;
  const roofBatch=plan?.style==='metal'?batches.roofMetal:plan?.style==='membrane'?batches.roofMembrane:batches.roof,axes=plan?roofAxes(b):undefined
@@ -123,25 +125,38 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue
  const edgeBottom=Math.min(g(...a),g(...c),base)-.5
  if(mobile)occluders.push({ax:a[0],az:a[1],bx:c[0],bz:c[1],bottom:edgeBottom,top})
- const bands=regional&&!profile?wallBands(edgeBottom,base,top,lod,featureSeed(...mid,918+j)): [{y:edgeBottom,tone:1},{y:top,tone:1}]
+ const foot=house?Math.min(top-.35,base+house.foundation):edgeBottom
+ if(house&&foot>edgeBottom+.05){const v:V[]=[[a[0],edgeBottom,a[1]],[c[0],edgeBottom,c[1]],[c[0],foot,c[1]],[a[0],foot,a[1]]],uv:Point[]=[[0,0],[len/2,0],[len/2,(foot-edgeBottom)/2],[0,(foot-edgeBottom)/2]];batches.concrete.quad(v[0],v[1],v[2],v[3],uv,white)}
+ const bands=regional&&!profile?wallBands(foot,base,top,lod,featureSeed(...mid,918+j)).filter((q,i)=>i===0||q.y>foot+.025): [{y:edgeBottom,tone:1},{y:top,tone:1}]
  // Preserve exact wall envelope and UV course continuity between the coloured bands.
  for(let k=1;k<bands.length;k++){const lower=bands[k-1],upper=bands[k],v:V[]=[[a[0],lower.y,a[1]],[c[0],lower.y,c[1]],[c[0],upper.y,c[1]],[a[0],upper.y,a[1]]],uv:Point[]=[[0,(lower.y-edgeBottom)/2],[len/2,(lower.y-edgeBottom)/2],[len/2,(upper.y-edgeBottom)/2],[0,(upper.y-edgeBottom)/2]],tone=(n:number,y:number):[number,number,number]=>{const bake=mobile?.76+.24*Math.min(1,Math.max(0,(y-edgeBottom)/1.5)):1;return [col.r*n*bake,col.g*n*bake,col.b*n*bake]}
  if(bands.length===2&&!mobile)wall.quad(v[0],v[1],v[2],v[3],uv,col);else wall.shaded(v,uv,[tone(lower.tone,lower.y),tone(lower.tone,lower.y),tone(upper.tone,upper.y),tone(upper.tone,upper.y)])}
  const nx=dz/len*sign,nz=-dx/len*sign,ry=Math.atan2(nx,nz)
+ // Low-cost baked contact gradient under walls. No shadow map or extra lights.
+ if(house&&mobile&&lod!=='far'&&roadIndex&&materials.foundationShade&&len>1){
+  const rows=subdivide(a,c,2.5),depth=.94
+  for(let k=1;k<rows.length;k++){
+   const p=rows[k-1],q=rows[k],point=(p:Point,d:number):V=>{const x=p[0]+nx*d,z=p[1]+nz*d;return [x,g(x,z)+.087,z]}
+   const v=[point(p,.05),point(q,.05),point(q,depth),point(p,depth)] as V[]
+   if(v.slice(2).some(p=>index.blocked(p[0],p[2],.15)||roadIndex.clearance(p[0],p[2],14)<1.2||(local?.water??[]).some(w=>inPolygon(p[0],p[2],w.points))))continue
+   foundationShade.quad(v[0],v[1],v[2],v[3],[[0,0],[1,0],[1,1],[0,1]],white)
+  }
+ }
  if(profile&&lod!=='far'){heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near');continue}
  if(lod==='far')continue
  if(arch&&!profile){
-  const trim=new T.Color(arch.trimColor),baseTrim=new T.Color(0x8e8d82),frontWall=j===front
+  const trim=new T.Color(house?.trim??arch.trimColor),baseTrim=new T.Color(0x8e8d82),frontWall=j===front
   const at=(u:number,h:number,d:number):V=>[a[0]+dx/len*u+nx*d,base+h,a[1]+dz/len*u+nz*d]
   const detail=(u:number,h:number,d:number,s:V,color:T.Color)=>details.push({p:at(u,h,d),s,ry,color})
   if(lod==='near'){
    // Foundation, fascia and corner boards make wall massing read as an assembled structure.
-   detail(len/2,.22,.035,[len,.42,.14],baseTrim)
+   if(!house)detail(len/2,.22,.035,[len,.42,.14],baseTrim)
+   else detail(len/2,house.foundation+.045,.04,[len,.09,.12],trim)
    detail(len/2,floor-.095,.065,[len,.19,.26],trim)
    if(arch.kind==='house'){detail(.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim);detail(len-.075,floor/2,.06,[.15,Math.max(.15,floor-.22),.15],trim)}
    if(arch.kind==='industrial')for(let u=3;u<len-2;u+=6)detail(u,floor/2,.035,[.12,floor,.13],new T.Color(0x8b9598))
   }
-  const originalOpenings=facadeOpenings(arch,len,floor,frontWall,j),townOpenings=plan?townscapeOpenings(arch,len,floor,frontWall,originalOpenings):originalOpenings
+  const originalOpenings=house?houseOpenings(house,arch,len,floor,frontWall,j):facadeOpenings(arch,len,floor,frontWall,j),townOpenings=plan?townscapeOpenings(arch,len,floor,frontWall,originalOpenings):originalOpenings
   const openings=regional&&frontWall&&materials.shopWindow?shopOpenings(arch,len,floor,frontWall,townOpenings):townOpenings
   const storefront=regional&&frontWall&&materials.shopWindow?shopPlan(b,arch,len,floor,openings,lod):null
   if(storefront){
@@ -164,14 +179,60 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     }
    }
   }
-  if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall&&!storefront,storefront?openings.filter(o=>o.kind!=='display'):openings))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
+  if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall&&!storefront,house&&materials.houseWindow?[]:storefront?openings.filter(o=>o.kind!=='display'):openings))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
+  // A single full-size trim atlas quad carries opaque frames and recessed glass/panels.
+  const domesticAtlas=!!house&&!!materials.houseWindow
+  if(house&&frontWall&&roadIndex){
+   const porch=porchPlan(house,len,floor,openings)
+   if(porch){
+    const {u,w,depth,floor:deck,roof,drop,covered,steps}=porch,start=at(u,0,.25),end=depth+.7
+    const samples:V[]=[]
+    for(let q=u-w/2;q<=u+w/2+.01;q+=Math.min(.5,w/3))for(let d=.23;d<=end+.01;d+=.35)samples.push(at(q,0,d))
+    samples.push(at(u-w/2,0,end),at(u+w/2,0,end))
+    const clear=samples.every(p=>!index.blocked(p[0],p[2],.15)&&roadIndex!.clearance(p[0],p[2],24)>1.05&&Math.abs(g(p[0],p[2])-base)<.50&&!(local?.water??[]).some(w=>inPolygon(p[0],p[2],w.points))&&!(local?.trees??[]).some(t=>Math.hypot(p[0]-t[0],p[2]-t[1])<.42))
+    if(clear){
+     const deckColor=new T.Color(0x92897b),roofTone=roofColor.clone(),deckHeight=Math.max(deck,.12)
+     detail(u,deckHeight-.10,depth/2,[w,.20,depth],deckColor)
+     // Low masonry stair: the entry placement and its height are tied to the door threshold.
+     const door=openings.find(o=>o.kind==='door')!,stepW=Math.min(1.34,w-.1)
+     for(let i=0;i<steps;i++){const h=deckHeight*(steps-i)/steps;detail(door.u,h/2,depth+.15+i*.20,[stepW,h,.30],deckColor)}
+     if(covered){
+      const uv:Point[]=[[0,0],[w/2,0],[w/2,depth/2],[0,depth/2]],v=[at(u-w/2-.06,roof,.10),at(u+w/2+.06,roof,.10),at(u+w/2+.06,roof-drop,depth+.09),at(u-w/2-.06,roof-drop,depth+.09)] as V[]
+      roofBatch.quad(v[0],v[1],v[2],v[3],uv,roofTone)
+      detail(u,roof-drop-.06,depth+.08,[w+.14,.14,.15],trim)
+      for(const side of [-1,1]){
+       const h=roof-drop-deckHeight;detail(u+side*(w/2-.14),deckHeight+h/2,depth-.10,[.12,h,.12],trim)
+       if(lod==='near'){
+        // Rail bays leave the stair/door clear. Top rails and pickets use existing instanced boxes.
+        const outer=u+side*(w/2-.14),inner=door.u+side*(stepW/2+.10),length=Math.abs(outer-inner)
+        if((outer-inner)*side>.25){
+         detail((outer+inner)/2,deckHeight+.86,depth-.10,[length,.075,.09],trim)
+         detail((outer+inner)/2,deckHeight+.22,depth-.10,[length,.06,.08],trim)
+         for(let t=.17;t<length-.08;t+=.24)detail(inner+side*t,deckHeight+.53,depth-.10,[.035,.62,.045],trim)
+        }
+       }
+      }
+     }
+    }
+   }
+  }
   for(const o of openings){
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
    if(display&&storefront?.panels.some(p=>p.kind==='glass'&&p.u===u))continue
-   if(lod==='near')detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
-   const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry},domestic=regional&&arch.kind==='house'&&!door&&!display&&!!materials.houseWindow
-   if(domestic){const seed=featureSeed(item.p[0],item.p[2],Math.round(y*100)),cell=(seed%100<23?4:0)+Math.floor(seed/100)%4,coords=[at(u-o.w/2,y-o.h/2,.196),at(u+o.w/2,y-o.h/2,.196),at(u+o.w/2,y+o.h/2,.196),at(u-o.w/2,y+o.h/2,.196)] as V[]
-    domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white);if(lod==='mid'||mobile)continue}
+   if(domesticAtlas&&(o.kind==='window'||o.kind==='door')){
+    const padding=o.kind==='door'?.13:.14,w=Math.min(o.w+padding*2,2*Math.min(u,len-u)-.035),h=Math.min(o.h+padding*2,2*Math.min(y,floor-y)-.035)
+    const cell=o.kind==='door'?doorCell(house!):windowCell(house!,featureSeed(...mid,Math.round(u*101+y*1000+j*733)),o.w>1.35)
+    const coords=[at(u-w/2,y-h/2,.07),at(u+w/2,y-h/2,.07),at(u+w/2,y+h/2,.07),at(u-w/2,y+h/2,.07)] as V[]
+    domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white)
+    if(o.kind==='window'){
+     if(lod==='near'&&!mobile&&frontWall&&house!.family==='victorian')detail(u,y-h/2-.026,.09,[w+.10,.055,.17],trim)
+     continue
+    }
+   }
+   if(lod==='near'&&!domesticAtlas)detail(u,y,.075,[o.w+.14,o.h+.16,.14],trim)
+   const item={p:at(u,y,.17),s:[o.w,o.h,.055] as V,ry}
+   // Domestic doors still run the frontage/path code below, but not box geometry.
+   if(domesticAtlas&&lod==='mid')continue
    if(lod==='mid'){
     // One quad (two triangles) instead of a six-sided box at this distance. Preserve opening layout and night lights.
     const dest=door?batches.door:display?batches.displayGlass:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?batches.litGlass:batches.glass
@@ -180,7 +241,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    }
    if(door){
     const doorColor=new T.Color(o.kind==='garage'?0x969d99:arch.kind==='house'?(featureSeed(...mid,649)%3===0?0x4b635a:0x745448):0x505c5c)
-    details.push({...item,color:doorColor})
+    if(!domesticAtlas)details.push({...item,color:doorColor})
     if(lod==='near'&&o.kind==='garage'&&arch.kind!=='industrial')for(let h=-o.h/2+.25;h<o.h/2;h+=.4)detail(u,y+h,.21,[o.w,.024,.025],new T.Color(0x66716f))
     // Visual interpretation only: short loading/service surfaces for source-tagged buildings.
     if(lod==='near'&&frontWall&&roadIndex&&local?.cellBounds&&arch.basis==='source-tag'&&['industrial','commercial'].includes(arch.kind)){
@@ -189,7 +250,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      if(approach)strip(arch.kind==='industrial'?batches.gravel:batches.concrete,approach[0],approach[1],width,.12)
     }
     if(lod==='near'&&o.kind==='door'){
-     detail(u+o.w*.31,y-.1,.235,[.055,.065,.07],new T.Color(0xb7a06a))
+     if(!domesticAtlas)detail(u+o.w*.31,y-.1,.235,[.055,.065,.07],new T.Color(0xb7a06a))
      // Inferred front entrance decoration only where there is outdoor clearance.
      if(arch.kind==='house'&&frontWall&&roadIndex){
       const doorStart=at(u,0,.65),start:Point=[doorStart[0],doorStart[2]]
@@ -201,7 +262,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
        const r=seeded(featureSeed(p[0],p[2],42)),h=.31+r()*.22;gardens.push({p:[p[0],g(p[0],p[2])+h*.79,p[2]],s:[.45+r()*.19,h,.44+r()*.18],ry:r()*6.28,color:new T.Color().setHSL(.20+r()*.07,.32+r()*.15,.25+r()*.12)})
       }
       const p1=at(u,0,.8),p2=at(u,0,1.65),clear=[p1,p2,at(u-(arch.porch?1.15:.68),0,1.45),at(u+(arch.porch?1.15:.68),0,1.45)].every(p=>!index.blocked(p[0],p[2],.18)&&roadIndex!.clearance(p[0],p[2])>.45&&Math.abs(g(p[0],p[2])-base)<.65)
-      if(clear){
+      if(clear&&!house){
        const gy=g(p1[0],p1[2]),platform=Math.max(base+.1,gy+.14)
        details.push({p:[p1[0],platform-.07,p1[2]],s:[arch.porch?2.4:1.5,.14,1.45],ry,color:new T.Color(0x97846d)})
        const frontStep=at(u,0,1.75);details.push({p:[frontStep[0],g(frontStep[0],frontStep[2])+.10,frontStep[2]],s:[1.35,.2,.5],ry,color:baseTrim})
@@ -213,13 +274,13 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      }
     }
    }else{
-    if(!domestic)(display&&plan?displayWindows:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?litWindows:windows).push(item)
+    (display&&plan?displayWindows:featureSeed(item.p[0],item.p[2],Math.round(y*100))%100<20?litWindows:windows).push(item)
     if(lod==='near'){
      detail(u,y-o.h/2-.035,.18,[o.w+.26,.105,.23],trim)
      detail(u,y,.205,[.045,o.h,.032],trim);detail(u,y+.02,.205,[o.w,.05,.032],trim)
      if(arch.shutters&&frontWall&&!display&&len>o.w+2.0){const shutter=new T.Color(featureSeed(...mid,12)%2?0x455b52:0x687481);for(const side of [-1,1])detail(u+side*(o.w/2+.2),y,.08,[.3,o.h,.09],shutter)}
      if(display&&!canopyPositions.has(u))detail(u,y+o.h/2+.17,.38,[o.w+.24,.14,.70],new T.Color(0x5f746b))
-     if(!domestic&&frontWall&&arch.kind==='house'&&!display&&featureSeed(item.p[0],item.p[2],563)%3===0){
+     if(frontWall&&arch.kind==='house'&&!display&&featureSeed(item.p[0],item.p[2],563)%3===0){
       const curtain=new T.Color(featureSeed(item.p[0],item.p[2],114)%2?0xb6a28b:0xd2c5af)
       // Recess-look fabric at upper corners, not an interior simulation.
       for(const side of [-1,1])detail(u+side*o.w*.35,y+o.h*.15,.207,[o.w*.20,o.h*.63,.018],curtain)
@@ -255,6 +316,15 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const eaves=!plan&&arch?.kind==='house'?c.map(v=>{const dx=v[0]-mid[0],dz=v[2]-mid[1],d=Math.hypot(dx,dz)||1;return [v[0]+dx/d*.23,v[1]-.09,v[2]+dz/d*.23] as V}):c
  for(const v of [[eaves[0],eaves[1],s,q],[eaves[2],eaves[3],q,s]] as V[][])roof.quad(v[0],v[1],v[2],v[3],v.map(uvRoof),roofColor)
  for(const v of (b.roof==='hip'?[[eaves[3],eaves[0],q],[eaves[1],eaves[2],s]]:[[c[3],c[0],q],[c[1],c[2],s]]) as V[][])(b.roof==='hip'?roof:wall).tri(v[0],v[1],v[2],b.roof==='hip'?v.map(uvRoof):[[0,0],[Math.hypot(v[1][0]-v[0][0],v[1][2]-v[0][2])/2,0],[Math.hypot(v[1][0]-v[0][0],v[1][2]-v[0][2])/4,(v[2][1]-top)/2]],b.roof==='hip'?roofColor:col)
+ if(house&&b.roof==='gable'&&materials.houseWindow&&lod!=='far'){
+  for(const [A,B,R] of [[c[3],c[0],q],[c[1],c[2],s]]){
+   const dx=B[0]-A[0],dz=B[2]-A[2],width=Math.hypot(dx,dz),attic=atticWindow(house,width,bRoof,lod);if(!attic)continue
+   const x=(A[0]+B[0])/2,z=(A[2]+B[2])/2,nx=dz/width*sign,nz=-dx/width*sign
+   const at=(u:number,h:number):V=>[x+dx/width*u+nx*.055,top+h,z+dz/width*u+nz*.055]
+   const {w,h,y}=attic,coords=[at(-w/2,y-h/2),at(w/2,y-h/2),at(w/2,y+h/2),at(-w/2,y+h/2)]
+   domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(windowCell(house,featureSeed(x,z,94),false),HOUSE_GLASS_ATLAS,sign),white)
+  }
+ }
  if(arch?.chimney&&lod!=='far'){const v=q.map((a,i)=>T.MathUtils.lerp(a,s[i],.35)) as V;details.push({p:[v[0],v[1]+.36,v[2]],s:[.55,1.15,.62],color:new T.Color(0x906b58)},{p:[v[0],v[1]+.97,v[2]],s:[.67,.14,.74],color:new T.Color(0x554b42)})}
  }else for(const tri of triangulate(p)){const v=tri.map(i=>[p[i][0],top,p[i][1]] as V);roofBatch.tri(v[0],v[1],v[2],v.map(uvRoof),roofColor)}
  if(profile&&front>=0)heritage.roof(b,base,top,front,lod==='near')
@@ -267,6 +337,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  if(roofDetails.length){const m=instances(box,plain,roofDetails,lod==='near');m.name='townscape-roof-relief';layer.add(m)}
  if(townDetails.length){const m=instances(box,plain,townDetails,false);m.name='townscape-facade-relief';layer.add(m)}
  if(canopyMesh.p.length){const m=canopyMesh.mesh(new T.MeshStandardMaterial({vertexColors:true,roughness:.94,side:T.DoubleSide}));m.name='townscape-canopies';m.castShadow=lod==='near';layer.add(m)}
+ if(foundationShade.p.length&&materials.foundationShade){const m=foundationShade.mesh(materials.foundationShade);m.name='house-foundation-contact';m.castShadow=false;m.receiveShadow=false;m.renderOrder=1;layer.add(m)}
  if(domesticWindows.p.length){const m=domesticWindows.mesh(materials.houseWindow);m.name='mid-facade-domestic-glazing';m.castShadow=false;layer.add(m)}
  if(shopWindows.p.length){const m=shopWindows.mesh(materials.shopWindow);m.name='townscape-storefront-glazing';m.castShadow=false;layer.add(m)}
  if(shopSigns.p.length){const m=shopSigns.mesh(materials.shopSign);m.name='craft-storefront-signs';m.castShadow=false;layer.add(m)}
@@ -313,7 +384,13 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     if(!mobile&&lod==='near'&&!p.card&&materials.canopyLeaves&&materials.needleLeaves){
      const isNeedle=p.shape==='needle';(isNeedle?needleShells:broadShells).push(v)
      if(!isNeedle)leaves.push({...v,s:[p.s[0]*.66,p.s[1]*.70,p.s[2]*.66] as V,color:v.color!.clone().multiplyScalar(.75)})
-    }else (p.card?leafCards:p.shape==='needle'?needles:leaves).push(v)
+    }else {
+     (p.card?leafCards:p.shape==='needle'?needles:leaves).push(v)
+     // Two small textured card silhouettes per low-poly mobile broadleaf crown.
+     if(mobile&&lod==='near'&&!p.card&&p.shape==='crown'&&materials.leafCards){
+      for(const a of [p.ry,p.ry+Math.PI/2])leafCards.push({...v,ry:a,s:[p.s[0]*1.07,p.s[1]*1.03,1],color:v.color!.clone().multiplyScalar(1.10)})
+     }
+    }
    }
    // Small ground-root contact shading: terrain-following, no shadow-map or collision cost.
    if(lod==='near'&&materials.treeContact&&roadIndex){const rad=Math.min(1.35,Math.max(.32,h*.095)),clear=roadIndex.clearance(x,z,12)>rad+.45&&!index.blocked(x,z,rad+.3)&&!(local?.water??[]).some(p=>inPolygon(x,z,p.points))&&!(local?.parking??[]).some(p=>inPolygon(x,z,p.points))

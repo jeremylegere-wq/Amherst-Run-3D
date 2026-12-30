@@ -36,3 +36,10 @@ test('fidelity tree shells render only in close sectors and dispose normally',()
  const p=w.districtStops.find(s=>s.kind==='woodland').point,tile=JSON.parse(read(m.tiles.find(d=>p[0]>=d.cellBounds[0]&&p[0]<d.cellBounds[2]&&p[1]>=d.cellBounds[1]&&p[1]<d.cellBounds[3]).id+'.json')),index=new SpatialIndex(w.buildings),near=buildTile(w,tile,ms,index,'near'),mid=buildTile(w,tile,ms,index,'mid')
  assert.ok(near.getObjectByName('fidelity-broadleaf-shells'));assert.ok(near.getObjectByName('fidelity-needle-boughs'));assert.ok(!mid.getObjectByName('fidelity-broadleaf-shells'));assert.ok(!mid.getObjectByName('fidelity-needle-boughs'));disposeTile(near,ms);disposeTile(mid,ms);mat.dispose()
 })
+test('mobile lawn patch uses three blades, at most 720 instances and hides at altitude',()=>{
+ const detail=new GroundDetail(w,true),p=w.districtStops.find(s=>s.kind==='country').point
+ assert.equal(detail.update(...p,1.7,'high',true,0,.3),true)
+ assert.ok(detail.mesh.count>0&&detail.mesh.count<=720)
+ assert.equal(detail.mesh.geometry.attributes.position.count,27)
+ detail.update(...p,80,'high',true,0,.3);assert.equal(detail.mesh.visible,false);detail.dispose()
+})

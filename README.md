@@ -1,16 +1,20 @@
 # Amherst Run 3D
 
-**Milestone 24 — Android and third-party controller support (v0.24.0)**
+**Milestone 25 — Maritime streetscape and modern rendering (v0.25.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.24.0)
+## Android APK — controller edition (offline, v0.25.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M25 — Maritime residential glow-up
+
+Over 3,250 original residential models now use five architectural design families, detailed sash/entry trim atlases, raised foundations, bounded verandahs, and 123 additional inferred hip roofs inside the source height envelope. Mobile now starts in daylight, uses local grass and foliage silhouettes, and provides optional High/Ultra sunlight shadows. Travel to **Residential architecture · Academy St**. See [MODERN_STREETSCAPE.md](MODERN_STREETSCAPE.md) for reference research, before/after WebGL captures, geometry budgets and limitations. This is an in-place upgrade for v0.24 controller installs using the same development signing key.
 
 ## Current development preview
 

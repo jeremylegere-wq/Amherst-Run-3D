@@ -16,7 +16,7 @@ const index=new SpatialIndex(w.buildings),roads=new RoadIndex(w.roads),f=w.distr
 const boundary=(p,poly)=>Math.min(...poly.map((a,i)=>distSegment(...p,a,poly[(i+1)%poly.length])))
 const contained=(p,poly)=>inPolygon(...p,poly)||boundary(p,poly)<1e-6
 test('conservative complex residential roof inference preserves the source envelope and deterministic classification',()=>{
- const inferred=source.buildings.filter(b=>!profileFor(b)&&plan(b).basis==='inferred')
+ const inferred=source.buildings.filter(b=>!profileFor(b)&&plan(b).basis==='inferred'&&plan(b).shape==='cross')
  assert.equal(inferred.length,241)
  for(const b of inferred){const p=plan(b);assert.deepEqual(p,plan(structuredClone(b)));assert.equal(p.architecture.kind,'house');assert.equal(b.roof,'flat');assert.ok(b.points.length>=5);assert.ok(Math.abs(p.wallHeight+p.rise-b.height)<1e-9);assert.ok(p.wallHeight>2.8);assert.deepEqual(interpretedRoof(b,p,p.wallHeight,'near'),interpretedRoof(b,p,p.wallHeight,'far'))
   for(const lod of ['near','mid','far']){const ts=interpretedRoof(b,p,p.wallHeight,lod);assert.ok(ts.length&&ts.length<=350);const seen=new Map()
@@ -78,4 +78,16 @@ test('elevated roof photo view is bounded, repeatable and independent of player 
  const anchor={x:5,y:12,z:7,yaw:.4,pitch:0,fov:64},camera=new PhotoCamera(anchor)
  camera.roofView();assert.deepEqual(camera.anchor,anchor);assert.deepEqual(camera.frame,{...anchor,y:24,pitch:-.48,fov:62})
  camera.roofView();assert.equal(camera.frame.y,24);assert.deepEqual(new PhotoCamera(camera.anchor).frame,anchor)
+})
+
+test('new simple residential hip roofs use exactly six triangles inside the original measured envelope',()=>{
+ const houses=source.buildings.filter(b=>plan(b).basis==='inferred'&&plan(b).shape==='hip')
+ console.log('New compact inferred hip roofs:',houses.length)
+ assert.ok(houses.length>=100)
+ for(const b of houses){const p=plan(b),tris=interpretedRoof(b,p,p.wallHeight,'near')
+  assert.equal(b.points.length,4);assert.equal(b.roof,'flat');assert.equal(p.architecture.kind,'house')
+  assert.equal(tris.length,6);assert.deepEqual(tris,interpretedRoof(b,p,p.wallHeight,'far'))
+  assert.ok(Math.abs(p.wallHeight+p.rise-b.height)<1e-8)
+  for(const tri of tris)for(const [x,y,z] of tri){assert.ok(contained([x,z],b.points));assert.ok(y>=p.wallHeight-1e-8&&y<=b.height+1e-8)}
+ }
 })

@@ -127,6 +127,8 @@ export class MobileVisibility{
   this.tiles.set(group,{bounds,occluders:group.userData.mobileOccluders??[],candidates});this.lastEye.set(Infinity,Infinity,Infinity)
  }
  remove(group:T.Group){this.tiles.delete(group);this.lastEye.set(Infinity,Infinity,Infinity)}
+ /** Let the renderer cull against both the camera and the light frustum in High/Ultra. */
+ restore(){for(const [group,tile] of this.tiles){group.visible=true;for(const c of tile.candidates)c.mesh.visible=true}return {culled:0,occluded:0}}
  update(camera:T.PerspectiveCamera){
   camera.updateMatrixWorld(true);this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   const eye=camera.position

@@ -21,6 +21,17 @@ export function townscapePlan(b:Building,district:DistrictKind):TownscapePlan{
   architecture={...architecture,storeys:Math.max(1,Math.min(3,b.storeys??Math.round((b.height-rise)/2.85)))}
   return {architecture,wallHeight:b.height-rise,rise,shape:'cross',basis:'inferred',style:'shingle'}
  }
+ // A separate compact hip inference for the simplest unclassified residential shells.
+ // Explicit non-residential tags and any existing pitched roof are never altered.
+ const quad=b.points.length===4&&b.points.every((p,i)=>{const q=b.points[(i+1)%4],r=b.points[(i+2)%4];const cross=(q[0]-p[0])*(r[1]-q[1])-(q[1]-p[1])*(r[0]-q[0]);const a=b.points[0],v=b.points[1],w=b.points[2];return cross*((v[0]-a[0])*(w[1]-v[1])-(v[1]-a[1])*(w[0]-v[0]))>1e-5})
+ const unknown=!b.buildingType||b.buildingType==='yes'
+ const simple=quad&&b.roof==='flat'&&b.height>=4.3&&b.height<=9.5&&area>=52&&area<=255&&!b.name&&!b.amenity&&!b.landmark&&!profileFor(b)&&(houseTag||unknown&&['residential','heritage'].includes(district))
+ if(simple){
+  const rise=Math.min(2.25,b.height*.27,Math.sqrt(area)*.18),wallHeight=b.height-rise
+  if(architecture.kind!=='house')architecture={...architectureFor({...b,buildingType:'house'}),basis:'geometry'}
+  architecture={...architecture,storeys:Math.max(1,Math.min(3,b.storeys??Math.round(wallHeight/2.85)))}
+  return {architecture,wallHeight,rise,shape:'hip',basis:'inferred',style:'shingle'}
+ }
  const pitched=b.points.length===4&&b.roofHeight>.3&&(b.roof==='gable'||b.roof==='hip')
  return {architecture,wallHeight:b.height,rise:pitched?b.roofHeight:0,shape:pitched?b.roof as 'gable'|'hip':'flat',basis:'inherited',
   style:pitched?(architecture.kind==='industrial'?'metal':'shingle'):['commercial','industrial','civic','generic'].includes(architecture.kind)?'membrane':'shingle'}
@@ -37,6 +48,14 @@ export function roofTextureUV(axes:ReturnType<typeof roofAxes>,x:number,z:number
 }
 export function interpretedRoof(b:Building,plan:TownscapePlan,top:number,_lod:Lod):RoofTriangle[]{
  if(plan.basis!=='inferred')return []
+ if(plan.shape==='hip'&&b.points.length===4){
+  // Six triangles, ridge entirely inside the convex measured quadrilateral.
+  const p=b.points,c=p.map(a=>[a[0],top,a[1]] as [number,number,number])
+  if(Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])<Math.hypot(p[2][0]-p[1][0],p[2][1]-p[1][1]))c.push(c.shift()!)
+  const a:[number,number,number]=[(c[0][0]+c[3][0])/2,top+plan.rise,(c[0][2]+c[3][2])/2],z:[number,number,number]=[(c[1][0]+c[2][0])/2,top+plan.rise,(c[1][2]+c[2][2])/2]
+  const q:[number,number,number]=[a[0]*.76+z[0]*.24,a[1],a[2]*.76+z[2]*.24],r:[number,number,number]=[z[0]*.76+a[0]*.24,z[1],z[2]*.76+a[2]*.24]
+  return [[c[0],c[1],r],[c[0],r,q],[c[2],c[3],q],[c[2],q,r],[c[3],c[0],q],[c[1],c[2],r]]
+ }
  // A fixed compact surface preserves the exact roof silhouette through all detail tiers.
  // Only the facade and accessory relief change with distance.
  return footprintRoof(b.points,top,{shape:'cross',rise:plan.rise},5)
@@ -119,7 +138,7 @@ export function planTownscapeStudies(w:World,index:SpatialIndex,roads:RoadIndex,
  for(const b of w.buildings){if(profileFor(b)||b.landmark)continue
   const mid=center(b.points),dist=Math.hypot(...mid),kind=districtAt(w.districtField,...mid),plan=townscapePlan(b,kind),area=footprintArea(b.points)
   if(dist>3400||roads.distance(...mid,100,true)>65)continue
-  const id=plan.basis==='inferred'&&kind==='residential'?'roof':plan.architecture.kind==='commercial'&&area>=60&&area<1900?'shop':plan.architecture.kind==='industrial'&&area>160&&area<6500?'works':null
+  const id=plan.basis==='inferred'&&plan.shape==='cross'&&kind==='residential'?'roof':plan.architecture.kind==='commercial'&&area>=60&&area<1900?'shop':plan.architecture.kind==='industrial'&&area>160&&area<6500?'works':null
   if(!id)continue
   const e=facingEdge(b,roads);if(e<0)continue;const p=b.points[e],q=b.points[(e+1)%b.points.length],len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<(id==='works'?12:id==='shop'?6:4))continue
   const previewOpenings=townscapeOpenings(plan.architecture,len,plan.wallHeight,true,facadeOpenings(plan.architecture,len,plan.wallHeight,true,e))
@@ -147,7 +166,7 @@ export function planTownscapeStudies(w:World,index:SpatialIndex,roads:RoadIndex,
 /** Narrow fascia along actual sloping-roof eaves; gable ends are left open to their
  * measured triangular masonry and no roof area is added to the footprint. */
 export function eaveTrim(b:Building,plan:TownscapePlan):RoofStamp[]{
- if(plan.basis!=='inherited'||plan.shape==='flat'||!['house','outbuilding'].includes(plan.architecture.kind))return []
+ if(plan.shape==='flat'||plan.shape==='cross'||!['house','outbuilding'].includes(plan.architecture.kind))return []
  const p=b.points,axes=roofAxes(b),out:RoofStamp[]=[]
  for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],l=Math.hypot(dx,dz)
   if(l<1||plan.shape==='gable'&&Math.abs((dx*axes.u[0]+dz*axes.u[1])/l)<.65)continue

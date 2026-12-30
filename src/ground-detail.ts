@@ -20,9 +20,9 @@ export function planGrass(w:Overview,anchor:Point,quality:RenderQuality,clear:Gr
  if(tufts.length>GRASS_LIMIT){tufts.sort((a,b)=>Math.hypot(a.x-anchor[0],a.z-anchor[1])-Math.hypot(b.x-anchor[0],b.z-anchor[1]));tufts.length=GRASS_LIMIT}
  return tufts
 }
-export function grassGeometry(){
+export function grassGeometry(blades=9){
  const pos:number[]=[],col:number[]=[],r=seeded(80271)
- for(let i=0;i<9;i++){const a=i*2.39996,radius=.12+r()*.23,x=Math.cos(a)*radius,z=Math.sin(a)*radius,h=.58+r()*.42,lean=.13+r()*.23,width=.033+r()*.037,u=Math.cos(a),v=Math.sin(a)
+ for(let i=0;i<blades;i++){const a=i*2.39996,radius=.12+r()*.23,x=Math.cos(a)*radius,z=Math.sin(a)*radius,h=.58+r()*.42,lean=.13+r()*.23,width=.033+r()*.037,u=Math.cos(a),v=Math.sin(a)
   const base=[x,0,z],mid=[x+u*lean*.40,h*.52,z+v*lean*.4],tip=[x+u*lean,h,z+v*lean],w=[-v*width,0,u*width],verts=[[base[0]+w[0],0,base[2]+w[2]],[base[0]-w[0],0,base[2]-w[2]],[mid[0]-w[0]*.54,mid[1],mid[2]-w[2]*.54],[mid[0]+w[0]*.54,mid[1],mid[2]+w[2]*.54],tip]
   for(const k of [0,1,2,0,2,3,3,2,4]){pos.push(...verts[k]);const b=k<2?.45:k<4?.79:1.16;col.push(b,b,b*.92)}
  }
@@ -35,19 +35,21 @@ export class GroundDetail{
  private key=''
  private time={value:0};private wind={value:.3}
  private w:Overview
- constructor(w:Overview){this.w=w;
+ private mobile:boolean
+ constructor(w:Overview,mobile=false){this.w=w;this.mobile=mobile;
   this.clear=groundClearance(w);const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.94})
   mat.onBeforeCompile=s=>{s.uniforms.grassTime=this.time;s.uniforms.grassWind=this.wind;s.vertexShader='uniform float grassTime; uniform float grassWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
   #ifdef USE_INSTANCING
    vec2 anchor=instanceMatrix[3].xz;
    float phase=dot(anchor,vec2(.19,.23));transformed.x+=sin(grassTime*1.9+phase)*.18*grassWind*position.y*position.y;
   #endif`)};mat.customProgramCacheKey=()=> 'amherst-fidelity-grass-v1'
-  this.mesh=new T.InstancedMesh(grassGeometry(),mat,GRASS_LIMIT);this.mesh.name='fidelity-ground-detail';this.mesh.count=0;this.mesh.receiveShadow=true;this.mesh.castShadow=false;this.mesh.frustumCulled=false
+  this.mesh=new T.InstancedMesh(grassGeometry(mobile?3:9),mat,mobile?720:GRASS_LIMIT);this.mesh.name='fidelity-ground-detail';this.mesh.count=0;this.mesh.receiveShadow=true;this.mesh.castShadow=false;this.mesh.frustumCulled=false
  }
  update(x:number,z:number,altitude:number,quality:RenderQuality,enabled:boolean,time:number,wind:number){
   this.mesh.visible=enabled&&altitude<42;this.time.value=time;this.wind.value=wind;if(!this.mesh.visible)return false
   const anchor:Point=[Math.floor(x/8)*8+4,Math.floor(z/8)*8+4],key=anchor.join(',')+':'+quality;if(key===this.key)return false;this.key=key
-  const detail=planGrass(this.w,anchor,quality,this.clear),o=new T.Object3D()
+  const detail=planGrass(this.w,anchor,this.mobile?'economy':quality,this.clear),o=new T.Object3D()
+  if(this.mobile&&detail.length>720){detail.sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));detail.length=720}
   this.mesh.count=detail.length;detail.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.scale.set(p.width,p.height,p.width);o.rotation.y=p.angle;o.updateMatrix();this.mesh.setMatrixAt(i,o.matrix);this.mesh.setColorAt(i,new T.Color().setRGB(...p.color))});this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;return true
  }
  dispose(){this.mesh.geometry.dispose();(this.mesh.material as T.Material).dispose();this.mesh.dispose()}
