@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 26 — Architectural relief and mobile foliage (v0.26.0)**
+**Milestone 27 — Signature residences (v0.27.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.26.0)
+## Android APK — controller edition (offline, v0.27.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M27 — Signature residences
+
+Four individually modeled houses on mapped footprints add distinct rooflines, eight dormers, an octagonal turret, decorative cornices and covered verandahs. Visit the Queen Anne study on Victoria St E, two Church St studies, and the Maritime vernacular study on Spring St via **Travel**. Their forms draw on documented Amherst heritage styles; these are original interpretation studies, not verified reconstructions of particular properties. The roof silhouette persists at distance while smaller details are culled. See [SIGNATURE_RESIDENCES.md](SIGNATURE_RESIDENCES.md) for reference research, capture settings, limitations, and geometry budgets.
+
+![Queen Anne house study, actual mobile High-quality WebGL capture](docs/m27-queen-mobile-high.jpg)
+
+[Second Empire](docs/m27-mansard-mobile-high.jpg) · [Classical Revival](docs/m27-classical-mobile.jpg) · [Maritime vernacular](docs/m27-maritime-mobile.jpg)
 
 ## M26 — Architectural relief and mobile foliage
 

@@ -3,7 +3,7 @@ import {createStorefrontMaterials,createHouseWindowMaterial} from './storefront-
 import * as T from 'three'
 import { seeded } from './world.ts'
 import {foliageTexture,mobileCrownTexture} from './fidelity-foliage.ts'
-type Kind='bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
+type Kind='cedarShingle'|'bark'|'sidewalk'|'grass'|'asphalt'|'gravel'|'concrete'|'sandstone'|'brick'|'siding'|'roof'|'stucco'|'metalSiding'|'foliage'|'roofMetal'|'roofMembrane'
 const SIZE=512
 const clamp=(v:number)=>Math.max(0,Math.min(255,v))
 /** Seamless material maps, generated from metres-scale courses, not photographic imagery. */
@@ -33,6 +33,12 @@ function textureSet(kind:Kind,size=SIZE){
   else if(kind==='stucco'){shade=219+fine*26+coarse*18+large*9;height=135+fine*32+coarse*12;rough=246}
   else if(kind==='metalSiding'){const rib=dx%32,fold=Math.min(rib,32-rib),rim=fold<3;shade=217+fine*8+coarse*8-(rim?40:0)+(fold===3?17:0);height=rim?65:fold===3?192:135;rough=180}
   else if(kind==='siding'){const joint=dy%20,grain=noise(x*.18,y,32)-.5,edge=Math.max(0,1-joint/2.2),lip=Math.max(0,1-Math.abs(joint-3.4)/1.5);shade=234+fine*8+coarse*9+grain*10-edge*50+lip*10;height=72+joint*4+fine*8+grain*9;rough=222}
+  else if(kind==='cedarShingle'){
+   // Fine scalloped painted wood shingles, staggered like an ornamental gable.
+   const row=Math.floor(dy/25.6),rx=((dx+(row%2)*16)%32)/32,ry=(dy%25.6)/25.6,curve=.84+.12*Math.sqrt(Math.max(0,1-Math.pow(rx*2-1,2))),gap=Math.max(0,1-Math.min(rx,1-rx)*26),lap=Math.max(0,1-Math.abs(ry-curve)*17)
+   const grain=noise(x*.27,y,32)-.5,shingle=noise(Math.floor(x/32)*32,Math.floor(y/25.6)*25.6,8)-.5
+   shade=232+fine*12+grain*14+shingle*26-gap*28-lap*65;height=145+fine*10+grain*11+ry*24-gap*27-lap*60;rough=231
+  }
   else if(kind==='roofMetal'){const rib=dx%64,fold=Math.min(rib,64-rib);shade=214+fine*14+large*20-(fold<3?43:0)+(fold===3?18:0);height=fold<2?72:fold===3?192:138+fine*8;rough=185+large*17;tint=[.99,1,1.025]}
   else if(kind==='roofMembrane'){const seam=Math.min(dx%128,dy%64)<2;shade=202+fine*38+coarse*32+large*24-(seam?23:0);height=seam?105:136+fine*28;rough=247;tint=[1.02,1,.97]}
   else if(kind==='roof'){const row=Math.floor(dy/16),rx=(dx+(row%2)*16)%32,ry=dy%16,lap=Math.max(0,1-ry/1.6),gap=Math.max(0,1-Math.min(rx,32-rx)/1.2),granule=noise(x,y,32)-.5;shade=216+fine*38+coarse*22+granule*37-38*lap-24*gap;height=133+ry*2+fine*24+granule*18-55*lap-38*gap;rough=243}
@@ -76,7 +82,7 @@ function shopGlassTexture(){
 }
 export function makeMaterials(mobile=false){
  const maps=new Map<Kind,T.Texture[]>()
- const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind,mobile?256:512));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap:mobile?null:bumpMap,roughnessMap:mobile?null:roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
+ const material=(kind:Kind,color:number,vertexColors=false,bumpScale=.04)=>{if(!maps.has(kind))maps.set(kind,textureSet(kind,kind==='cedarShingle'?512:mobile?256:512));const [map,bumpMap,roughnessMap]=maps.get(kind)!;return new T.MeshStandardMaterial({map,bumpMap:mobile?null:bumpMap,roughnessMap:mobile?null:roughnessMap,bumpScale,color,vertexColors,roughness:1,side:T.DoubleSide})}
  // A second rotated, lower-frequency sample breaks the obvious five-metre repeat.
  const varied=(m:T.MeshStandardMaterial,amount:number,scale:number)=>{
   if(mobile)return m
@@ -142,6 +148,6 @@ export function makeMaterials(mobile=false){
   m.customProgramCacheKey=()=> 'amherst-glazing-v1-'+strength
  }
  glazed(glass,.63);glazed(houseWindow,.35);glazed(displayGlass,.32);glazed(storefront.shopWindow,.22)
- return {foundationShade,mobileCanopy,mobileSpruce,mobileBroadTree:mobile?treeImpostorMaterial(false):leafCards,mobileNeedleTree:mobile?treeImpostorMaterial(true):needleLeaves,...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
+ return {cedarShingle:material('cedarShingle',0xffffff,true,.032),foundationShade,mobileCanopy,mobileSpruce,mobileBroadTree:mobile?treeImpostorMaterial(false):leafCards,mobileNeedleTree:mobile?treeImpostorMaterial(true):needleLeaves,...storefront,canopyLeaves,needleLeaves,houseWindow,foliage,leafCards,treeContact,bark,lamp,litGlass,displayGlass,grass:varied(material('grass',0x778a58,true,.055),.78,.123),asphalt:varied(material('asphalt',0x666567,true,.043),.62,.19),sidewalk:material('sidewalk',0xc4bfb0,false,.024),curb:material('concrete',0xb8b3a7,false,.018),streetWear:new T.MeshStandardMaterial({color:0xffffff,roughness:.96,vertexColors:true,side:T.DoubleSide}),concrete:material('concrete',0xbeb5a4,false,.018),park:varied(material('grass',0x859563,false,.036),.5,.123),gravel:material('gravel',0xa79c89,false,.055),water,sandstone:varied(material('sandstone',0xffffff,true,.065),.22,.17),brick:varied(material('brick',0xffffff,true,.029),.21,.18),siding:varied(material('siding',0xffffff,true,.018),.18,.14),stucco:varied(material('stucco',0xffffff,true,.018),.25,.12),metalSiding:varied(material('metalSiding',0xffffff,true,.045),.13,.21),roof:varied(material('roof',0xffffff,true,.035),.20,.19),roofMetal:material('roofMetal',0xffffff,true,.037),roofMembrane:varied(material('roofMembrane',0xffffff,true,.022),.42,.26),yellow:plain(0xd2b75f),white:plain(0xdeddd1),rail:plain(0x49413a,.75,.4),glass,frame:plain(0xd2c5ae),door:plain(0x51413b,.68),metal:plain(0x414845,.48,.48)}
 }
 
