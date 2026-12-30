@@ -1,3 +1,5 @@
+import {NATURAL_FORMS,naturalTree,naturalCanopyGeometry,naturalWoodGeometry} from './natural-trees.ts'
+import type {TreeForm} from './vegetation.ts'
 import {buildResidentialYards} from './yard-render.ts'
 import {plotFor,drivewayMouth,yardPlacementIndex} from './residential-blocks.ts'
 import {signatureFor,signatureHouse,signatureRoof,signatureDormers,signatureTurret,signaturePorch,signatureOpenings,frontFrame} from './signature-residences.ts'
@@ -516,6 +518,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  }
  add(box,plain,details,!regional&&lod==='near')
  const trunks:Inst[]=[],branches:Inst[]=[],leaves:Inst[]=[],needles:Inst[]=[],leafCards:Inst[]=[],broadShells:Inst[]=[],needleShells:Inst[]=[],woodParts:Inst[]=[],broadImpostors:Inst[]=[],needleImpostors:Inst[]=[],mobileCrowns:Inst[]=[],mobileSpruces:Inst[]=[],contact=new Batch()
+ const naturalCrowns=new Map<TreeForm,Inst[]>(),naturalWood=new Map<TreeForm,Inst[]>(),natural=!!materials.naturalCanopy&&!!materials.naturalNeedle
  const bark=materials.bark??new T.MeshStandardMaterial({color:0x63533d,roughness:1})
  // An irregular crown geometry is reused, with multi-scale colour and placement variation.
  const crown=new T.IcosahedronGeometry(1,lod==='far'||regional&&lod==='mid'||mobile?0:1),cp=crown.attributes.position
@@ -526,8 +529,13 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   const r=seeded(featureSeed(x,z,7843)),y=g(x,z),radius=h*(.24+r()*.11),dense=Math.hypot(x,z)<270,conifer=r()<(regional&&woodlandAt(w.terrain,x,z)?.31:.12)
   treeCount++;
   if(regional){
-   const plan=planTree([x,z,h],!!woodlandAt(w.terrain,x,z),mobile&&lod==='near'?'mid':lod);
+   const plan=planTree([x,z,h],!!woodlandAt(w.terrain,x,z),natural&&lod!=='far'?'far':mobile&&lod==='near'?'mid':lod);
    if(mobile&&lod==='far'&&materials.mobileBroadTree&&materials.mobileNeedleTree){const c=plan.crowns[0]?.color??[.245,.43,.29];(plan.form==='conifer'?needleImpostors:broadImpostors).push({p:[x,y,z],s:[plan.radius,h,plan.radius],ry:r()*Math.PI,color:new T.Color().setHSL(...c)});continue}if(lod!=='far')obstacles.push({x,z,r:plan.trunkRadius})
+   if(natural&&lod!=='far'){
+    const t=naturalTree([x,z,h],!!woodlandAt(w.terrain,x,z),plan),v:Inst={p:[x,y,z],s:[t.radius,h,t.radius],ry:t.angle,color:t.color}
+    const crowns=naturalCrowns.get(t.form)??[],wood=naturalWood.get(t.form)??[]
+    crowns.push(v);wood.push({...v,color:t.bark});naturalCrowns.set(t.form,crowns);naturalWood.set(t.form,wood)
+   }else{
    for(const p of plan.wood){const vec=new T.Vector3(p.b[0]-p.a[0],p.b[1]-p.a[1],p.b[2]-p.a[2]);woodParts.push({p:[x+(p.a[0]+p.b[0])/2,y+(p.a[1]+p.b[1])/2,z+(p.a[2]+p.b[2])/2],s:[p.radius,vec.length(),p.radius],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize()),color:new T.Color().setHSL(...p.color)})}
    for(const p of [...plan.crowns,...plan.cards]){const v:Inst={p:[x+p.p[0],y+p.p[1],z+p.p[2]],s:p.s,ry:p.ry,color:new T.Color().setHSL(...p.color)}
     if(!mobile&&lod==='near'&&!p.card&&materials.canopyLeaves&&materials.needleLeaves){
@@ -545,9 +553,10 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
      }
     }
    }
-   // Small ground-root contact shading: terrain-following, no shadow-map or collision cost.
-   if(lod==='near'&&materials.treeContact&&roadIndex){const rad=Math.min(1.35,Math.max(.32,h*.095)),clear=roadIndex.clearance(x,z,12)>rad+.45&&!index.blocked(x,z,rad+.3)&&!(local?.water??[]).some(p=>inPolygon(x,z,p.points))&&!(local?.parking??[]).some(p=>inPolygon(x,z,p.points))
-    if(clear){const at=(a:number,r:number):V=>{const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;return [px,g(px,pz)+.078,pz]},v=at(0,0);for(let i=0;i<12;i++){const a=i*Math.PI/6,b=(i+1)*Math.PI/6;contact.tri(v,at(b,rad),at(a,rad),[[.5,.5],[.5+Math.cos(b)*.5,.5+Math.sin(b)*.5],[.5+Math.cos(a)*.5,.5+Math.sin(a)*.5]],white)}}
+   }
+   // Soft canopy contact shading, terrain-following and independent of shadow maps.
+   if(lod==='near'&&materials.treeContact&&roadIndex){const requested=natural?Math.min(3.8,Math.max(.45,plan.radius*.87)):Math.min(1.35,Math.max(.32,h*.095)),rad=Math.min(requested,Math.max(.32,roadIndex.clearance(x,z,16)-1.85)),clear=roadIndex.clearance(x,z,16)>rad+1.8&&!index.blocked(x,z,rad+.3)&&!yardClear.blocked(x,z,rad+.25)&&!yardSurfaces.blocked(x,z,rad+.25)
+    if(clear){const at=(a:number,r:number):V=>{const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;return [px,g(px,pz)+.078,pz]},v=at(0,0);for(let i=0;i<12;i++){const a=i*Math.PI/6,b=(i+1)*Math.PI/6;const q=at(b,rad),t=at(a,rad);if(natural)transportTri(contact,v,q,t,.078,p=>[.5+(p[0]-x)/(2*rad),.5+(p[2]-z)/(2*rad)]);else contact.tri(v,q,t,[[.5,.5],[.5+Math.cos(b)*.5,.5+Math.sin(b)*.5],[.5+Math.cos(a)*.5,.5+Math.sin(a)*.5]],white)}}
    }
    continue
   }
@@ -573,6 +582,11 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    const vec=new T.Vector3(dx,dy,dz)
    branches.push({p:[x+dx/2,y+h*.40+dy/2,z+dz/2],s:[h*.012,vec.length(),h*.012],q:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize())})
   }
+ }
+ for(const form of NATURAL_FORMS){
+  const crowns=naturalCrowns.get(form),wood=naturalWood.get(form)
+  if(wood?.length&&lod!=='far'){const m=instances(naturalWoodGeometry(form,lod,mobile),bark,wood,lod==='near');m.name='natural-tree-wood-'+form;layer.add(m)}
+  if(crowns?.length&&lod!=='far'){const m=instances(naturalCanopyGeometry(form,lod,mobile),form==='conifer'?materials.naturalNeedle:materials.naturalCanopy,crowns,lod==='near');m.name='natural-tree-crown-'+form;layer.add(m)}
  }
  if(broadImpostors.length&&materials.mobileBroadTree)add(treeImpostorGeometry(),materials.mobileBroadTree,broadImpostors,false)
  if(needleImpostors.length&&materials.mobileNeedleTree)add(treeImpostorGeometry(),materials.mobileNeedleTree,needleImpostors,false)

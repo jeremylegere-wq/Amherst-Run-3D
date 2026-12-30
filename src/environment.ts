@@ -27,7 +27,12 @@ export function createSky(){
   float highCloud=smoothstep(.63,.83,veil)*smoothstep(.10,.55,d.y)*(1.-storm*.8);
   c=mix(c,mix(horizon,vec3(.82,.85,.87),.56),highCloud*.18*(1.-night*.94));
   float edge=mix(.57,.25,cloudAmount);float mask=smoothstep(edge,edge+.19,cloud)*smoothstep(.01,.24,d.y);
-  vec3 cloudColor=mix(horizon*.63,vec3(.81,.83,.85),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88));
+  vec2 sunHorizontal=normalize(sd.xz+vec2(.0001,.0001));
+  float edgeLight=clamp(.52+3.2*(noise(cloudUV*2.05+vec2(1.71,3.14))-noise(cloudUV*2.05+vec2(1.71,3.14)+sunHorizontal*.34)),0.,1.);
+  float body=smoothstep(edge+.025,edge+.22,cloud);
+  vec3 cloudColor=mix(mix(vec3(.31,.40,.51),vec3(.66,.74,.83),edgeLight),vec3(1.14,1.12,1.07),smoothstep(.25,.83,body)*(.96-night*.90));
+  cloudColor=mix(horizon*.81,cloudColor,smoothstep(.035,.33,d.y));
+  cloudColor=mix(cloudColor,vec3(.09,.12,.17),night*.82);
   cloudColor=mix(cloudColor,mix(horizon*.50,vec3(.32,.37,.43),smoothstep(edge+.04,edge+.20,cloud)*(.94-night*.88)),storm*.86);
   c+=sunGlow*(vec3(.46,.24,.09)*pow(s,24.)+vec3(1.5,1.12,.75)*smoothstep(.99976,.99994,s));
   float illuminated=smoothstep(edge+.025,edge+.14,cloud)*(1.-smoothstep(edge+.14,edge+.24,cloud))*pow(s,3.)*sunGlow;
@@ -50,7 +55,7 @@ export function createSky(){
    c=mix(c,clouds,cover*.96);
    float cirrus=fbm(d.xz/(max(d.y,0.)+.22)*vec2(12.,6.)+vec2(7.4,26.3))*smoothstep(.04,.28,d.y);
    c=mix(c,mix(horizon,vec3(.84,.89,.94),.73),smoothstep(.69,.87,cirrus)*.24*(1.-night)*(1.-storm));
-  }else c=mix(c,cloudColor,mask*.87);
+  }else c=mix(c,cloudColor,mask*.94);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

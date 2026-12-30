@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 28 — Residential streetscapes (v0.28.0)**
+**Milestone 29 — Natural environment and lighting (v0.29.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.28.0)
+## Android APK — controller edition (offline, v0.29.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M29 — Natural environment and lighting
+
+Four original continuous crown forms, tapered branches, shared leaf/needle textures, terrain-following tree contact shading, denser near grass within the fixed mobile pool and a refreshed daylight/cloud palette. All mapped tree positions and heights remain intact. Mobile far trees retain four-triangle impostors. The measured woodland tile has 2.1% fewer near triangles, but overall camera draw calls rise; hardware frame rate has not been measured. See [NATURAL_ENVIRONMENT.md](NATURAL_ENVIRONMENT.md) for test results, capture settings and limitations.
+
+![Spring Street natural environment, actual mobile High WebGL capture](docs/m29-spring.jpg)
+
+[Spring before](docs/m29-before-spring.jpg) · [Woodland before](docs/m29-before-woodland.jpg) · [Woodland after](docs/m29-woodland.jpg) · [Victoria](docs/m29-victoria.jpg) · [Fog](docs/m29-fog.jpg) · [Golden hour](docs/m29-golden.jpg)
 
 ## M28 — Residential streetscapes
 
