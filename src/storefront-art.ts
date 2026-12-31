@@ -91,6 +91,34 @@ export function createStorefrontMaterials(){
  * 32 window cells (16 day + 16 lit) and eight door designs. Texture-space trim means mobile
  * glass, architraves, lintels and door panels take two triangles instead of multiple boxes. */
 export const HOUSE_GLASS_ATLAS={columns:8,rows:8,cellWidth:128,cellHeight:128,gutter:5} as const
+/** Reflectivity authored in cell space, glass only: no polish on timber frames or solid doors. */
+export function housePaneReflectivity(index:number,x:number,y:number){
+ const inside=(a:number,b:number,w:number,h:number)=>x>=a&&x<a+w&&y>=b&&y<b+h
+ if(index<0||index>=40)return 0
+ if(index>=32){
+  if(index%3===1||!inside(32,25,64,38)||inside(62,25,4,38)||index%2===0&&inside(32,43,64,3))return 0
+  return .83
+ }
+ if(!inside(19,17,90,95))return 0
+ const style=Math.floor((index%16)/4),privacy=index%4
+ if(style===3?(inside(61,15,7,100)||inside(19,65,90,5)):inside(17,62,94,7)||((style===1||style===2)&&(inside(47,15,3,style===2?48:100)||inside(77,15,3,style===2?48:100)||inside(17,38,94,3)||style===1&&inside(17,89,94,3))))return 0
+ if(privacy<2&&(inside(19,17,16,95)||inside(93,17,16,95)))return .46
+ if(privacy===2&&inside(19,17,90,69))return .38
+ return .90
+}
+/** Straight RGBA storage avoids losing painted RGB when reflection mask is zero.
+ * Reverse canvas rows for WebGL UV orientation; preserve existing guttered atlas. */
+function packedHouseAtlas(c:HTMLCanvasElement){
+ const a=HOUSE_GLASS_ATLAS,{width:w,height:h}=c,src=c.getContext('2d')!.getImageData(0,0,w,h).data,data=new Uint8Array(src.length)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const col=Math.floor(x/a.cellWidth),row=Math.floor(y/a.cellHeight),index=row*a.columns+col,
+   local=(v:number,size:number)=>Math.max(0,Math.min(127.999,128*((v%size)+.5-a.gutter)/(size-2*a.gutter))),
+   i=(y*w+x)*4,j=((h-1-y)*w+x)*4
+  data[j]=src[i];data[j+1]=src[i+1];data[j+2]=src[i+2];data[j+3]=Math.round(housePaneReflectivity(index,local(x,a.cellWidth),local(y,a.cellHeight))*255)
+ }
+ const t=new T.DataTexture(data,w,h,T.RGBAFormat);t.colorSpace=T.SRGBColorSpace;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
+ return t
+}
 export function createHouseWindowMaterial(){
  const a=HOUSE_GLASS_ATLAS,c=canvas(a.columns*a.cellWidth,a.rows*a.cellHeight),em=canvas(c.width,c.height)
  for(let index=0;index<40;index++){
@@ -134,5 +162,5 @@ export function createHouseWindowMaterial(){
   for(let n=0;n<180;n++){const x=r()*128,y=r()*128;if(x<15||x>113||y<12||y>115)rect(x,y,1+r()*2,.6,r()<.5?'rgba(255,255,255,.17)':'rgba(40,50,45,.07)')}
   stamp(c,cell,index,a);stamp(em,mask,index,a)
  }
- return new T.MeshStandardMaterial({color:0xffffff,map:texture(c),emissive:0xffdeb0,emissiveMap:texture(em),emissiveIntensity:0,roughness:.55,metalness:.015,side:T.DoubleSide})
+ return new T.MeshStandardMaterial({color:0xffffff,map:packedHouseAtlas(c),emissive:0xffdeb0,emissiveMap:texture(em),emissiveIntensity:0,roughness:.55,metalness:.015,side:T.DoubleSide})
 }

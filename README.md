@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 29 — Natural environment and lighting (v0.29.0)**
+**Milestone 30 — Surface realism (v0.30.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.29.0)
+## Android APK — controller edition (offline, v0.30.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M30 — Surface realism
+
+Eleven new procedural surface textures give clapboard, brick, sandstone, roof shingles, metal, asphalt and paving original metre-scale detail. Packed roughness reuses the colour texture sample; desktop also uses a single-channel height map. Domestic glazing selectively reflects the simulated atmosphere without making painted window frames or solid doors reflective. In matched Spring and Havelock Street views the triangle and draw-call counts are unchanged. See [SURFACE_REALISM.md](SURFACE_REALISM.md) for material storage budgets, captures, tests and limitations.
+
+![Spring Street M30, actual mobile High WebGL capture](docs/m30-spring.jpg)
+
+[Spring before](docs/m30-before-spring.jpg) · [Havelock before](docs/m30-before-brick.jpg) · [Havelock after](docs/m30-brick.jpg) · [Original material textures](docs/m30-surface-swatches.jpg)
 
 ## M29 — Natural environment and lighting
 

@@ -429,6 +429,7 @@ async function boot(){
  else materials.grass.color.setHex(0x829360)
  if(mobile&&scene.fog instanceof T.Fog){scene.fog.far=Math.min(scene.fog.far,mode==='aerial'?Math.min(1500,780+flyY*.6):510);scene.fog.near=Math.min(scene.fog.near,scene.fog.far*.62)}
  if(materials.water.userData.skyTint)materials.water.userData.skyTint.value.copy(sample.horizon);if(materials.glass.userData.daylight)materials.glass.userData.daylight.value=1-sample.night;if(materials.water.userData.fidelity)materials.water.userData.fidelity.value=fidelity||modernMobile?1:0
+ const reflection=materials.glass.userData;reflection.sky.value.copy(sky.material.uniforms.top.value);reflection.sun.value.copy(sample.direction);reflection.cloud.value=climate.cloud;reflection.haze.value=climate.haze;reflection.modern.value=style==='retro'?0:1
  lastAtmosphere=now;atmosphereDirty=false;forceAtmosphere=false;dirty=true}
  if(groundDetail.update(pos.x,pos.z,Math.max(0,pos.y-g(pos.x,pos.z)),quality,(!mobile&&style==='fidelity')||(mobile&&quality!=='economy'&&style!=='retro'),motionTime,climate.wind))dirty=true;canvas.dataset.grassTufts=String(groundDetail.mesh.visible?groundDetail.mesh.count:0)
  regional.update(motionTime);animateEnvironment(sample,motionTime,sky,rain,materials,pos,mode==='aerial')
