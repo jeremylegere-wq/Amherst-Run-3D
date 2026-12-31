@@ -13,10 +13,10 @@ const buildingNotes:Record<string,{display?:string;kind:string;note:string;refer
  'Station':{display:'Railway Station',kind:'Railway heritage',note:'The long masonry station is anchored to the mapped footprint; the roof, arched openings and canopy are original interpretations.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=4564'},
  "Trinity-St. Stephen's United Church":{kind:'Heritage',note:'Look for the square castellated tower and tall pointed openings of the interpreted exterior.',reference:'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=8275'},
  'County Museum':{kind:'Culture',note:'The Grove Cottage profile interprets timber cladding, a classical doorway, dormers and contrasting trim using the inherited footprint.'},
- 'Armoury':{kind:'Civic landmark',note:'The armoury footprint and label are present in the source map; the exterior is a generalised model.'},
+ 'Armoury':{kind:'Civic landmark',note:'Twin masonry towers, a three-arch entry, balcony and gambrel-roof brick hall interpret documented exterior features.',reference:'https://www.pc.gc.ca/apps/dfhd/page_fhbro_eng.aspx?id=3734'},
  'Amherst Stadium':{kind:'Recreation',note:'The stadium is marked by its mapped footprint and name. The current model represents the exterior mass, not its interior rink.'},
  'Four Fathers Memorial Library':{kind:'Civic landmark',note:'A named civic building from the geographic snapshot. The model is generalised.'},
- "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The mapped market building has an individually composed masonry storefront, tall upper windows and an original place-name plaque. Current occupancy and façade dimensions are not verified.'},
+ "Dayle's Dept. Store":{kind:'Commercial streetscape',note:'The mapped market building has an layered timber shopfront, illustrated glazing, upper sash windows and projecting cornices. Current occupancy and façade dimensions are not verified.'},
  'Amherst Shopping Centre':{kind:'Commercial streetscape',note:'Explore this mapped commercial footprint and surrounding streets. Building materials and signs are interpretations of the source data.'},
 }
 export function buildGuide(w:Overview,network?:RouteNetwork):Place[]{

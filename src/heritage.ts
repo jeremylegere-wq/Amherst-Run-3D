@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {type Building,type Point} from './world.ts'
+import {armouryMass,marketBays,historicOpeningCell} from './historic-downtown.ts'
 import {interiorAnchor,type RoofSpec} from './landmark-roofs.ts'
 export type V=[number,number,number]
-export type BuildingProfile={kind:'court'|'post'|'baptist'|'trinity'|'civic'|'station'|'market'|'museum';stone:number;trim:number;storeys:number;roofColor:number;roof?:RoofSpec}
+export type BuildingProfile={kind:'court'|'post'|'baptist'|'trinity'|'civic'|'station'|'market'|'museum'|'armoury';stone:number;trim:number;storeys:number;roofColor:number;roof?:RoofSpec}
 const profiles:Record<string,BuildingProfile>={
  'Court House':{kind:'court',stone:0xb17a65,trim:0xc3a48b,storeys:2,roofColor:0x4c4e50,roof:{shape:'hip',rise:3.0}},
  'Old Post Office':{kind:'post',stone:0xa57866,trim:0xbeb4a0,storeys:2,roofColor:0x4b5557,roof:{shape:'hip',rise:3.4}},
@@ -11,6 +12,7 @@ const profiles:Record<string,BuildingProfile>={
  'Station':{kind:'station',stone:0xa87860,trim:0xc8a585,storeys:1,roofColor:0x534e4c},
  "Trinity-St. Stephen's United Church":{kind:'trinity',stone:0xa66f5a,trim:0xbca58e,storeys:1,roofColor:0x55595a,roof:{shape:'cross',rise:4.1}},
  "Dayle's Dept. Store":{kind:'market',stone:0xa66a55,trim:0xc1a18a,storeys:3,roofColor:0x55534d},
+ 'Armoury':{kind:'armoury',stone:0xb9b5a6,trim:0x999487,storeys:2,roofColor:0x50575b},
  'County Museum':{kind:'museum',stone:0xd8d5c3,trim:0xe8e6d7,storeys:2,roofColor:0x4b5354,roof:{shape:'gable',rise:2.6}}
 }
 export const heritageNames=Object.keys(profiles).slice(0,6)
@@ -23,6 +25,7 @@ export function landmarkMassing(b:Building){
 }
 type Stamp={p:V;s:V;ry:number;color:T.Color}
 type Face=(u:number,y:number,d:number)=>V
+export type HistoricPanel=(kind:'shop'|'window',u:number,y:number,w:number,h:number,d:number,cell:number)=>boolean
 type Style='round'|'pointed'|'square'|'fan'|'segment'
 const GLASS=0x263b40,LIGHT=0xc5baa0,WOOD=0x63483b,ROOF=0x4d5656
 /** Original landmark assemblies. Relief geometry and primitive instances are batched by tile. */
@@ -43,7 +46,7 @@ export class Heritage{
   this.quad(a,c,at(u,y+h-t,d+.025),at(u-w/2+inset,y+t,d+.025),col)
   this.quad(c,b,at(u+w/2-inset,y+t,d+.025),at(u,y+h-t,d+.025),col)
  }
- facade(b:Building,a:Point,end:Point,base:number,top:number,nx:number,nz:number,front:boolean,detail=true){
+ facade(b:Building,a:Point,end:Point,base:number,top:number,nx:number,nz:number,front:boolean,detail=true,panel?:HistoricPanel){
   const p=profileFor(b);if(!p)return
   const dx=end[0]-a[0],dz=end[1]-a[1],len=Math.hypot(dx,dz),height=top-base
   if(len<1.2||height<1.5)return
@@ -58,7 +61,7 @@ export class Heritage{
   // Layered plinth, apron and eave mouldings; large forms persist at mid LOD.
   band(.20,.40,.24,museum?0x9a9686:trim);band(.57,.13,.30,trim);band(height-.40,.20,.28,col);band(height-.22,.16,.44,trim);band(height-.06,.12,.51,trim)
   if(!church&&p.storeys>1)for(let s=1;s<p.storeys;s++)band(height*s/p.storeys,.15,.22,trim)
-  if(detail&&!museum){for(const u of [.12,len-.12])for(let y=.90;y<height-.6;y+=.71)box(u,y,.075,.27+(Math.floor(y/.71)%2)*.14,.58,.19,trim)}
+  if(detail&&!museum&&!(market&&front)){for(const u of [.12,len-.12])for(let y=.90;y<height-.6;y+=.71)box(u,y,.075,.27+(Math.floor(y/.71)%2)*.14,.58,.19,trim)}
   if(museum)for(const u of [.095,len-.095])box(u,height*.5,.075,.19,height-.55,.18,trim)
   if(detail&&(p.kind==='court'||p.kind==='civic'||market)&&len>3)for(let u=.20;u<len-.15;u+=.42)box(u,height-.52,.17,.19,.19,.25,trim)
   if(len<3)return
@@ -138,17 +141,38 @@ export class Heritage{
    return
   }
   if(market&&front){
-   const levels=height/3,n=Math.max(4,Math.min(10,Math.round(len/3.9))),space=len/n
-   band(levels*.94,.35,.34,0x655849)
-   for(let i=0;i<n;i++){const u=(i+.5)*space,entry=i===1||i===n-2
-    opening(u,.36,Math.min(space*.79,3.0),Math.min(levels*.68,2.9),'square',entry)
-    if(!entry&&detail){box(u,levels*.22,.28,space*.8,.27,.35,0x6d6556);box(u,levels*.72,.26,space*.80,.11,.25,trim)}
-    pilaster(u-space*.43,.5,levels*.80,.22,.34)
-    for(let f=1;f<3;f++)opening(u,levels*f+levels*.13,Math.min(space*.57,1.56),levels*.64,f===2?'round':'segment',false)
+   const levels=height/3,bays=marketBays(len,height,detail?'near':'mid'),wood=0x4b564d,cream=0xc9b39a
+   if(!bays.length)return
+   band(levels*.96,.43,.46,wood);band(levels*.91,.08,.50,cream);band(levels*1.04,.13,.43,cream)
+   band(height-.54,.29,.44,0x80604b);band(height-.22,.16,.62,trim)
+   for(const [i,bay] of bays.entries()){
+    const {u,width:w,entry,cell}=bay,head=levels*.84,baseY=.43,glazingH=head-baseY-.16
+    // Inset glass is surrounded by deeply projecting, framed timber bays.
+    box(u,(head+baseY)/2,.09,w,head-baseY,.15,0x3e4944)
+    if(entry){
+     opening(u,.17,Math.min(w*.75,2.15),Math.min(head-.22,3.15),'square',true)
+     box(u,head-.25,.25,w*.86,.12,.20,cream)
+     if(detail)steps(u,Math.min(w*.90,2.8),2)
+    }else{
+     if(!panel?.('shop',u,baseY+glazingH/2,w-.19,glazingH,.225,cell))box(u,baseY+glazingH/2,.211,w-.19,glazingH,.045,GLASS)
+     box(u,.25,.245,w,.37,.32,wood)
+     box(u,head-.06,.27,w,.13,.27,wood)
+     box(u,baseY+glazingH*.72,.285,w-.14,.075,.11,cream)
+     if(detail)for(const f of [-.17,.17])box(u+w*f,baseY+glazingH/2,.295,.065,glazingH,.09,wood)
+    }
+    for(const side of [-1,1]){
+     box(u+side*(w/2-.035),head/2,.21,.16,head,.35,wood)
+     if(detail){box(u+side*(w/2-.035),head-.20,.27,.26,.27,.42,cream);box(u+side*(w/2-.035),.19,.26,.26,.25,.40,cream)}
+    }
+    for(let f=1;f<3;f++){
+     const bottom=levels*f+levels*.15,h=levels*.64,ww=Math.min(w*.64,2.1)
+     if(!panel?.('window',u,bottom+h/2,ww+.28,h+.24,.085,historicOpeningCell(i,f)))opening(u,bottom,ww,h,f===2?'round':'segment')
+     else if(detail){box(u,bottom-.075,.18,ww+.35,.13,.35,cream);box(u,bottom+h+.10,.095,ww*.90,.12,.16,trim)}
+    }
+    if(i<bays.length-1){const x=u+len/bays.length*.5;box(x,height*.65,.11,.20,height-levels-1.0,.24,col);if(detail)box(x,height-.64,.21,.36,.35,.34,trim)}
    }
-   // Storefront awning, with neutral colours rather than a copied retailer sign.
-   if(detail&&len>8){for(let i=0;i<n;i++){const u=(i+.5)*space;if(i===1||i===n-2)continue
-    const w=space*.85,y=levels*.84;this.quad(at(u-w/2,y+.30,.22),at(u+w/2,y+.30,.22),at(u+w/2,y-.10,.86),at(u-w/2,y-.10,.86),0x49655d);box(u,y-.15,.84,w,.11,.09,0x49655d)}}
+   // A continuous fascia and inset transom line rather than generic blocks.
+   if(detail)for(let x=.35;x<len-.3;x+=.56)box(x,height-.76,.22,.18,.24,.28,trim)
    return
   }
   if(museum&&front){
@@ -174,6 +198,59 @@ export class Heritage{
     this.quad(at(u,canopyY+.5,.16),at(e,canopyY+.5,.16),at(e,canopyY,1.90),at(u,canopyY,1.90),ROOF)
     box(len/2,canopyY-.04,1.92,len-.4,.18,.17,trim)
     if(detail)for(let x=1.6;x<len-1.4;x+=3.8){box(x,canopyY-.83,.45,.16,1.65,.28,dark);this.quad(at(x-.10,canopyY-1.55,.22),at(x+.10,canopyY-1.55,.22),at(x+.10,canopyY,1.7),at(x-.10,canopyY,1.7),dark)}
+   }
+  }
+ }
+ /** The distinct stone entry, three arched portals, balcony and buttressed brick hall. */
+ armoury(b:Building,base:number,front:number,detail:boolean,far=false){
+  const mass=armouryMass(b,front);if(!mass)return
+  const {at,entry,eave,tower,towers,split}=mass,p=b.points,a=p[front],q=p[(front+1)%4],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len,sign=Math.sign(p.reduce((sum,v,i)=>{const n=p[(i+1)%p.length];return sum+v[0]*n[1]-n[0]*v[1]},0)),nx=uz*sign,nz=-ux*sign,ry=Math.atan2(nx,nz),stone=0xbab5a7,trim=0x979487,dark=0x55564e
+  const point:Face=(u,y,d)=>[a[0]+ux*u+nx*d,base+y,a[1]+uz*u+nz*d]
+  const box=(u:number,y:number,d:number,w:number,h:number,dep:number,c:number)=>this.box(point(u,y,d),[w,h,dep],c,ry)
+  for(const t of towers){
+   const u=(t.u+t.U)*.5*len,w=(t.U-t.u)*len,depth=Math.hypot(at(t.u,t.Vv,0)[0]-at(t.u,0,0)[0],at(t.u,t.Vv,0)[2]-at(t.u,0,0)[2])
+   const v=at((t.u+t.U)/2,(t.v+t.Vv)/2,tower+.08);this.box([v[0],base+v[1],v[2]],[w+.30,.20,depth+.28],trim,ry)
+   for(const side of [-1,1]){const v=at((t.u+t.U)/2+side*(t.U-t.u)*.33,t.Vv*.50,tower+.43);this.box([v[0],base+v[1],v[2]],[w*.24,.66,depth+.18],stone,ry)}
+   if(far)continue
+   box(u,tower-.42,.11,w+.08,.20,.28,trim)
+   for(const y of [entry*.32,entry*.68,tower-.98]){
+    box(u,y,.07,Math.min(w*.53,1.55),Math.min(y>entry?1.05:1.55,entry*.22),.14,GLASS)
+    box(u,y,.16,.085,1.02,.09,trim);box(u,y-.54,.16,Math.min(w*.59,1.75),.13,.30,trim)
+   }
+   for(const side of [-1,1])box(u+side*w*.47,entry*.47,.15,.28,entry*.94,.36,stone)
+  }
+  if(far)return
+  const space=len*.54/3,sy=entry*.40,r=Math.min(space*.38,1.7),bottom=.28
+  for(let i=0;i<3;i++){
+   const u=len*.23+(i+.5)*space
+   // Outer stone voussoirs and side jambs project in front of a dark inset-look portal.
+   box(u,(bottom+sy)/2,.09,r*2,sy-bottom,.17,0x4d453a)
+   box(u,(bottom+sy)/2,.20,.055,sy-bottom,.08,0x272923)
+   const n=detail?16:8
+   for(let j=0;j<n;j++){const a=j*Math.PI/n,b=(j+1)*Math.PI/n,co=(ang:number,rad:number,d:number)=>point(u+Math.cos(ang)*rad,sy+Math.sin(ang)*rad,d)
+    this.tri(point(u,sy,.18),co(a,r,.18),co(b,r,.18),dark)
+    this.quad(co(a,r,.38),co(a,r+.26,.38),co(b,r+.26,.38),co(b,r,.38),j%3===0?trim:stone)
+    this.quad(co(a,r,.18),co(a,r,.38),co(b,r,.38),co(b,r,.18),0x858176)
+   }
+   for(const s of [-1,1])box(u+s*(r+.13),(bottom+sy)/2,.27,.26,sy-bottom,.45,stone)
+   if(detail)box(u,sy+r+.15,.37,.31,.36,.30,trim)
+  }
+  const balconyY=sy+r+.43
+  box(len/2,balconyY,.39,len*.60,.27,.86,trim)
+  box(len/2,balconyY+.70,.72,len*.60,.19,.22,stone)
+  if(detail){const n=Math.round(len*.60/.49);for(let i=0;i<=n;i++)box(len*.20+len*.60*i/n,balconyY+.36,.72,.14,.61,.15,stone)}
+  else box(len/2,balconyY+.36,.72,len*.60,.56,.14,stone)
+  for(const u of [.30,.50,.70]){box(len*u,entry*.82,.10,1.65,1.08,.18,GLASS);box(len*u,entry*.82,.22,.074,1.08,.10,trim)}
+  box(len/2,entry-.09,.12,len,.18,.32,trim)
+  // Brick hall side walls with tall multi-pane glazing and regularly spaced stone buttresses.
+  for(const u of [0,1]){
+   const sideA=at(u,split,0),sideB=at(u,1,0),vx=sideB[0]-sideA[0],vz=sideB[2]-sideA[2],L=Math.hypot(vx,vz),sx=vx/L,sz=vz/L,ox=u===0?-ux:ux,oz=u===0?-uz:uz,ang=Math.atan2(ox,oz),n=Math.min(12,Math.max(4,Math.round(L/5.3)))
+   const add=(x:number,y:number,d:number,w:number,h:number,depth:number,c:number)=>this.box([sideA[0]+sx*x+ox*d,base+y,sideA[2]+sz*x+oz*d],[w,h,depth],c,ang)
+   for(let i=0;i<n;i++){const span=L/n,x=(i+.5)*span,wh=eave*.61,ww=Math.min(2.25,span*.62)
+    add(x,eave*.53,.10,ww,wh,.20,GLASS);add(x,eave*.53-wh/2-.07,.16,ww+.24,.14,.31,trim)
+    add(x,eave*.53,.23,ww,.075,.07,trim);add(x,eave*.53,.23,.07,wh,.07,trim)
+    if(detail)for(const off of [-.28,.28])add(x+off*ww,eave*.53,.22,.05,wh,.07,trim)
+    if(i<n-1){add((i+1)*span,eave*.39,.21,.39,eave*.75,.50,stone);if(detail)add((i+1)*span,eave*.79,.24,.54,.17,.60,trim)}
    }
   }
  }

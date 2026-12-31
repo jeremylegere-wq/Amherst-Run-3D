@@ -1,3 +1,4 @@
+import {armouryMass} from './historic-downtown.ts'
 import {commercialAtlasEligible,commercialWindowPlan} from './commercial-facades.ts'
 import {NATURAL_FORMS,naturalTree,naturalCanopyGeometry,naturalWoodGeometry} from './natural-trees.ts'
 import type {TreeForm} from './vegetation.ts'
@@ -137,6 +138,24 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const signatureStats:{id:string;porch:boolean;wrap:boolean;dormers:number;turret:boolean}[]=[]
  const houseColors=[0xe1d8c3,0xc2ccd0,0xd2c3a3,0x9c9e8f,0xe4e0d3,0xc2ac93],brickColors=[0xa66d53,0xa8705b,0xb98370,0xb69a84]
  for(const b of parts.buildings){const p=b.points;if(p.length<3)continue;const profile=profileFor(b),massing=landmarkMassing(b),mid=center(p),base=g(...mid),plan=regional&&!profile?townscapePlan(b,w.districtField?districtAt(w.districtField,...mid):'mixed'):undefined,floor=plan?.wallHeight??massing.wallHeight,top=base+floor,r=seeded(featureSeed(...mid,1266))
+ // The armoury's stone entry, brick hall and exact gambrel roof share the existing textured surface batches.
+ if(profile?.kind==='armoury'){
+  const front=streetEdge(b,w),mass=armouryMass(b,front)
+  if(mass){
+   const bottom=Math.min(base,...p.map(v=>g(...v)))-.50
+   for(const f of mass.surfaces){
+    const v=f.vertices.map(q=>[q[0],q[1]===0?bottom:base+q[1],q[2]] as V)
+    const dx=v[1][0]-v[0][0],dz=v[1][2]-v[0][2],length=Math.hypot(dx,dz)||1
+    const uv=v.map(q=>f.kind==='roof'?flatUV(q,2):[((q[0]-v[0][0])*dx+(q[2]-v[0][2])*dz)/length/2,(q[1]-base)/2] as Point)
+    const col=new T.Color(f.kind==='roof'?profile.roofColor:f.kind==='brick'?0xa56f5b:profile.stone)
+    if(v.length===4)batches[f.kind].quad(v[0],v[1],v[2],v[3],uv,col)
+    else batches[f.kind].tri(v[0],v[1],v[2],uv,col)
+   }
+   if(mobile)for(let j=0;j<p.length;j++){const a=p[j],c=p[(j+1)%p.length];occluders.push({ax:a[0],az:a[1],bx:c[0],bz:c[1],bottom,top:base+mass.eave})}
+   heritage.armoury(b,base,front,lod==='near',lod==='far')
+   continue
+  }
+ }
  const residentialPlot=plotFor(w,b)
  const signature=regional&&!profile&&plan&&plan.rise>1.5?signatureFor(b):undefined
  const signatureRecord=signature?{id:signature.id,porch:false,wrap:false,dormers:0,turret:false}:null;if(signatureRecord)signatureStats.push(signatureRecord)
@@ -172,7 +191,15 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    foundationShade.quad(v[0],v[1],v[2],v[3],[[0,0],[1,0],[1,1],[0,1]],white)
   }
  }
- if(profile&&lod!=='far'){heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near');continue}
+ if(profile&&lod!=='far'){
+  const panel=(kind:'shop'|'window',u:number,y:number,w:number,h:number,d:number,cell:number)=>{
+   if(kind==='shop'?!materials.shopWindow:!materials.houseWindow)return false
+   const at=(x:number,y:number):V=>[a[0]+dx/len*x+nx*d,base+y,a[1]+dz/len*x+nz*d]
+   const coords=[at(u-w/2,y-h/2),at(u+w/2,y-h/2),at(u+w/2,y+h/2),at(u-w/2,y+h/2)] as V[]
+   ;(kind==='shop'?shopWindows:domesticWindows).quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,kind==='shop'?SHOP_GLASS_ATLAS:HOUSE_GLASS_ATLAS,sign),white);return true
+  }
+  heritage.facade(b,a,c,base,top,nx,nz,j===front,lod==='near',panel);continue
+ }
  if(lod==='far')continue
  if(arch&&!profile){
   const trim=new T.Color(house?.trim??arch.trimColor),baseTrim=new T.Color(0x8e8d82),frontWall=j===front

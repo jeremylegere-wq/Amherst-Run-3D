@@ -212,7 +212,7 @@ async function boot(){
  const academy=world.buildings.filter(b=>!b.landmark&&b.height>=3.1&&b.height<=9.2&&footprintArea(b.points)>=60&&footprintArea(b.points)<=240&&roadIndex.nearest(...center(b.points),60)==='Academy St').sort((a,b)=>roadIndex.distance(...center(a.points),60,true)-roadIndex.distance(...center(b.points),60,true))
  for(const b of academy){const v=landmarkView(b,world,index);if(!v||roadIndex.distance(v.x,v.z,60,true)>19)continue;scenic.set('academy',v);const option=document.createElement('option');option.value='scene:academy';option.textContent='Residential architecture · Academy St';visit.append(option);break}
  // Guided travel for named source buildings and a mapped rail intersection.
- for(const label of ["Dayle's Dept. Store",'Four Fathers Memorial Library','County Museum','Amherst Stadium']){
+ for(const label of ["Dayle's Dept. Store",'Armoury','Four Fathers Memorial Library','County Museum','Amherst Stadium']){
   const b=world.buildings.find(b=>b.name===label),v=b?landmarkView(b,world,index):null;if(!v)continue
   scenic.set(label,v);const option=document.createElement('option');option.value='scene:'+label;option.textContent=label;visit.append(option)
  }

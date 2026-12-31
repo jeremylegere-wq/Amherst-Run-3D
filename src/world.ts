@@ -35,7 +35,8 @@ export async function loadWorld():Promise<World>{const r=await fetch(new URL('wo
 
 /** Estimate the street-facing edge from named roads and the measured footprint. */
 export function streetEdge(b:Footprint,world:Pick<World,'roads'>):number{
- const preferred=b.name==='County Museum'&&world.roads.some(r=>r.name==='Church St')?'Church St':undefined
+ const target=b.name==='County Museum'?'Church St':b.name==='Armoury'?'Acadia St':b.name==="Dayle's Dept. Store"?'Victoria St E':undefined
+ const preferred=target&&world.roads.some(r=>r.name===target)?target:undefined
  const scores=b.points.map((a,i)=>{const c=b.points[(i+1)%b.points.length],x=(a[0]+c[0])/2,z=(a[1]+c[1])/2,len=Math.hypot(c[0]-a[0],c[1]-a[1]);if(len<4)return Infinity
   let nearest=Infinity;for(const r of world.roads){if(!r.name||preferred&&r.name!==preferred)continue;for(let j=1;j<r.points.length;j++)nearest=Math.min(nearest,distSegment(x,z,r.points[j-1],r.points[j]))}return nearest-Math.min(len,25)*.16
  })

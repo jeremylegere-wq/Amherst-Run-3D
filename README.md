@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 31 — Downtown detail and rendering performance (v0.31.0)**
+**Milestone 32 — Historic downtown landmarks (v0.32.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.31.0)
+## Android APK — controller edition (offline, v0.32.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M32 — Historic downtown landmarks
+
+A newly authored Amherst Armoury exterior interprets its documented stone towers, three-arch entrance, balcony and gambrel-roof brick drill hall. Dayle’s mapped storefront gains detailed shared-atlas display windows, timber framing, upper sash windows, differentiated entries and layered masonry relief. Its near isolated mesh is 5.8% lighter than M31; the new Armoury geometry adds 2,280 near triangles and keeps the main roof within the inherited height. These original architectural interpretations preserve the pinned geographic data; they are not measured exterior reconstructions. Visit **Armoury** or **Dayle's Dept. Store** in Travel. Nine individual landmark models can be exported as GLB. See [HISTORIC_DOWNTOWN.md](HISTORIC_DOWNTOWN.md) for official reference descriptions, actual rendering measurements, captures and limitations.
+
+![Amherst Armoury, actual mobile High WebGL capture](docs/m32-armoury.jpg)
+
+[Armoury roof view](docs/m32-armoury-roof.jpg) · [Dayle’s before](docs/m32-before-dayles.jpg) · [Dayle’s after](docs/m32-dayles.jpg) · [Dayle’s dusk](docs/m32-dayles-dusk.jpg)
 
 ## M31 — Downtown detail and rendering performance
 

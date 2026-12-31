@@ -50,7 +50,7 @@ test('GPU scene geometry is finite, includes instanced detail and valid bounds',
  assert.ok(instanced>1000);
  assert.ok(meshes<45);
  assert.equal(result.trees,1654);
- assert.equal(result.heritage,6);
+ assert.equal(result.heritage,7);
  assert.ok(instanced<100000);
  console.log({vertices,instanced,meshes,trees:result.trees});
 });

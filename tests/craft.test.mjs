@@ -18,8 +18,8 @@ w.terrain.woodland=read('woodland.bin')
 const index=new SpatialIndex(w.buildings),matches=new Map()
 for(const d of m.tiles){if(!d.buildings)continue;const t=JSON.parse(read(d.id+'.json'));for(const b of t.buildings)if(craftedNames.includes(b.name))matches.set(b.name,{tile:t,b})}
 const boundary=(p,points)=>Math.min(...points.map((a,i)=>distSegment(p[0],p[1],a,points[(i+1)%points.length])))
-test('all eight authored models are tied to unique source buildings; no measurement rewritten',()=>{
- assert.equal(craftedNames.length,8);assert.equal(matches.size,8)
+test('all nine authored models are tied to unique source buildings; no measurement rewritten',()=>{
+ assert.equal(craftedNames.length,9);assert.equal(matches.size,9)
  for(const name of craftedNames){const {b}=matches.get(name),source=w.buildings.find(b=>b.name===name),mass=landmarkMassing(b)
   assert.deepEqual(source.points,b.points);assert.equal(source.height,b.height)
   assert.ok(mass.wallHeight>0&&mass.wallHeight<=b.height)
@@ -54,7 +54,7 @@ test('source-aware storefront and residential detail is deterministic and stays 
   for(const v of p){assert.ok(v.u-v.w/2>=-.015&&v.u+v.w/2<=12.015);assert.ok(v.y-v.h/2>=0&&v.y+v.h/2<=7.015);assert.ok(v.d+v.depth/2<=.42)}
  }
 })
-test('all eight isolated authored landmark meshes have finite data, bounded geometry and tier-sensitive detail',()=>{
+test('all nine isolated authored landmark meshes have finite data, bounded geometry and tier-sensitive detail',()=>{
  const mat=new T.MeshStandardMaterial(),materials=Object.fromEntries(['asphalt','concrete','gravel','park','water','yellow','white','rail','sandstone','brick','siding','roof','grass','glass','frame','door','metal','lamp','litGlass','foliage'].map(k=>[k,mat]))
  for(const {b,tile} of matches.values()){
   const payload={id:tile.id,version:tile.version,buildings:[b],trees:[]},counts=[]
@@ -67,11 +67,11 @@ test('all eight isolated authored landmark meshes have finite data, bounded geom
   assert.ok(counts[0]>counts[1]&&counts[1]>counts[2],b.name+': '+counts)
  }
 })
-test('standalone GLB export produces eight valid standard glTF binaries with local geographic anchors',()=>{
+test('standalone GLB export produces nine valid standard glTF binaries with local geographic anchors',()=>{
  const dir=mkdtempSync(join(tmpdir(),'amherst-models-'))
  try{
   execFileSync(process.execPath,['scripts/export_landmarks.mjs',dir],{stdio:'pipe'})
-  const manifest=JSON.parse(readFileSync(join(dir,'manifest.json')));assert.equal(manifest.models.length,8);assert.equal(manifest.sourceCommit,w.source.commit)
+  const manifest=JSON.parse(readFileSync(join(dir,'manifest.json')));assert.equal(manifest.models.length,9);assert.equal(manifest.sourceCommit,w.source.commit)
   for(const model of manifest.models){const bytes=readFileSync(join(dir,model.file));assert.equal(bytes.readUInt32LE(0),0x46546c67);assert.equal(bytes.readUInt32LE(4),2);assert.equal(bytes.readUInt32LE(8),bytes.length)
    const json=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));assert.match(json.asset.version,/^2/);assert.ok(json.meshes.length>0&&json.accessors.length>0);assert.ok(!json.extensionsRequired?.includes('EXT_mesh_gpu_instancing'));assert.ok(model.anchor.every(Number.isFinite));assert.ok(model.triangles>0)
    for(const a of json.accessors)if(a.min&&a.max){assert.ok(a.min.every(Number.isFinite)&&a.max.every(Number.isFinite))}

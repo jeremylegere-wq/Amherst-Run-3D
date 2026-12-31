@@ -17,6 +17,12 @@ export function planPlaceLabels(buildings:Building[],roads:RoadIndex,craft=false
   const normal:Point=[dz/len*sign,-dx/len*sign],c:Point=[(a[0]+e[0])/2,(a[1]+e[1])/2]
   const width=Math.min(len*.80,Math.max(2,name.length*.22),8.8),height=Math.min(.63,width*.24),bottom=Math.max(2.55,Math.min(b.height-height-.20,b.height/(Math.max(1,Math.round(b.height/3.3)))-.25))
   // Store on exterior facade only; height is relative to the building's measured centre elevation.
+  if(name==="Dayle's Dept. Store"){
+   out.push({name,anchor:center(b.points),center:[c[0]+normal[0]*.49,c[1]+normal[1]*.49],normal,width:Math.min(6.4,len*.66),bottom:b.height/3*.96-.18,height:.36});if(out.length===36)break;continue
+  }
+  if(name==='Armoury'){
+   out.push({name,anchor:center(b.points),center:[c[0]+normal[0]*.15,c[1]+normal[1]*.15],normal,width:Math.min(3.4,len*.35),bottom:b.height*.90-.83,height:.38});if(out.length===36)break;continue
+  }
   const arch=craft&&!profileFor(b)?architectureFor(b):null,shop=arch?.kind==='commercial'?shopPlan(b,arch,len,b.height,shopOpenings(arch,len,b.height,true,facadeOpenings(arch,len,b.height,true,i)),'near'):null
   if(shop?.sign){const s=shop.sign;out.push({name,anchor:center(b.points),center:[a[0]+dx/len*s.u+normal[0]*(s.d+.014),a[1]+dz/len*s.u+normal[1]*(s.d+.014)],normal,width:s.w,bottom:s.y-s.h/2,height:s.h,styleIndex:shop.styleIndex})}
   else out.push({name,anchor:center(b.points),center:[c[0]+normal[0]*.43,c[1]+normal[1]*.43],normal,width,bottom,height})
