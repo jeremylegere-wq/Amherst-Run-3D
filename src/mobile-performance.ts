@@ -105,49 +105,86 @@ export function wallOccludes(box:T.Box3,eye:T.Vector3,w:Occluder){
  }
  return true
 }
+/** Divide up to two expensive instanced batches in a dense tile into at most nine
+ * spatial batches each. Keep exact matrices/colours and the original shared buffers.
+ * This allows Three to reject hidden cells for the camera AND the shadow map. */
+export function splitDenseInstances(group:T.Group){
+ if((group.userData.buildingCount??0)<35)return 0
+ const large:T.InstancedMesh[]=[]
+ group.traverse(o=>{if(o instanceof T.InstancedMesh&&o.count>=200&&o.visible&&o.frustumCulled&&!o.morphTexture&&!Array.isArray(o.material)&&!o.material.transparent&&!o.renderOrder&&!Object.keys(o.userData).length)large.push(o)})
+ const cost=(o:T.InstancedMesh)=>(o.geometry.index?.count??o.geometry.attributes.position.count)/3*o.count
+ large.sort((a,b)=>cost(b)-cost(a));let split=0,added=0
+ const pos=new T.Vector3(),matrix=new T.Matrix4(),color=new T.Color()
+ for(const mesh of large){
+  if(split===2||cost(mesh)<6000)break
+  const bounds=new T.Box3()
+  for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);bounds.expandByPoint(pos.setFromMatrixPosition(matrix))}
+  const w=bounds.max.x-bounds.min.x,h=bounds.max.z-bounds.min.z
+  if(Math.max(w,h)<140)continue
+  const cells=new Map<number,number[]>(),cell=(p:number,min:number,n:number)=>n<1e-6?0:Math.min(2,Math.max(0,Math.floor(3*(p-min)/n)))
+  for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,matrix);pos.setFromMatrixPosition(matrix);const k=cell(pos.x,bounds.min.x,w)*3+cell(pos.z,bounds.min.z,h),indices=cells.get(k)??[];indices.push(i);cells.set(k,indices)}
+  if(cells.size<3)continue
+  const parent=mesh.parent;if(!parent)continue
+  for(const [key,indices] of cells){
+   const part=new T.InstancedMesh(mesh.geometry,mesh.material,indices.length)
+   part.name=(mesh.name||'mobile-instances')+'-cell-'+key;part.position.copy(mesh.position);part.quaternion.copy(mesh.quaternion);part.scale.copy(mesh.scale)
+   part.castShadow=mesh.castShadow;part.receiveShadow=mesh.receiveShadow;part.layers.mask=mesh.layers.mask
+   for(const [i,j] of indices.entries()){mesh.getMatrixAt(j,matrix);part.setMatrixAt(i,matrix);if(mesh.instanceColor){mesh.getColorAt(j,color);part.setColorAt(i,color)}}
+   part.computeBoundingBox();part.computeBoundingSphere();part.instanceMatrix.needsUpdate=true;if(part.instanceColor)part.instanceColor.needsUpdate=true
+   parent.add(part)
+  }
+  parent.remove(mesh);mesh.dispose();split++;added+=cells.size-1
+ }
+ return added
+}
 type Candidate={mesh:T.Mesh;bounds:T.Box3}
 type TileVisibility={bounds:T.Box3;occluders:Occluder[];candidates:Candidate[]}
 export class MobileVisibility{
  private tiles=new Map<T.Group,TileVisibility>()
- private frustum=new T.Frustum();private projection=new T.Matrix4();private size=new T.Vector3()
+ private frustum=new T.Frustum();private shadowFrustum=new T.Frustum();private projection=new T.Matrix4();private size=new T.Vector3()
  private lastEye=new T.Vector3(Infinity,Infinity,Infinity)
  private nearby:Occluder[]=[]
  add(group:T.Group){
-  batchStaticMeshes(group);group.updateMatrixWorld(true)
+  batchStaticMeshes(group);group.userData.mobileSpatialBatches=splitDenseInstances(group);group.updateMatrixWorld(true)
   const bounds=new T.Box3(),candidates:Candidate[]=[],geometries=new Set<T.BufferGeometry>()
   group.traverse(o=>{
    if(!(o instanceof T.Mesh))return
    if(!geometries.has(o.geometry)){geometries.add(o.geometry);compactAttributes(o.geometry)}
    const b=new T.Box3().setFromObject(o);if(b.isEmpty())return
-   bounds.union(b)
-   // only compact opaque props; never roads, walls, terrain or sky.
+   b.expandByScalar(.35);bounds.union(b)
+   // Only compact props, never roads, walls, terrain or sky. Clustered boxes may be
+   // culled by the renderer's own bounding sphere even when too large for wall occlusion.
    b.getSize(this.size)
    if(o.visible&&this.size.length()<35&&o.frustumCulled&&!o.name.startsWith('surface-')&&o.name!=='terrain')candidates.push({mesh:o,bounds:b})
   })
   this.tiles.set(group,{bounds,occluders:group.userData.mobileOccluders??[],candidates});this.lastEye.set(Infinity,Infinity,Infinity)
  }
  remove(group:T.Group){this.tiles.delete(group);this.lastEye.set(Infinity,Infinity,Infinity)}
- /** Let the renderer cull against both the camera and the light frustum in High/Ultra. */
- restore(){for(const [group,tile] of this.tiles){group.visible=true;for(const c of tile.candidates)c.mesh.visible=true}return {culled:0,occluded:0}}
- update(camera:T.PerspectiveCamera){
+ /** Full restoration for external callers. Production shadow-aware update keeps
+  * any caster intersecting the actual light frustum, even behind the camera. */
+ restore(){for(const [group,tile] of this.tiles){group.visible=true;for(const c of tile.candidates)c.mesh.visible=true}return {culled:0,occluded:0,shadowRetained:0}}
+ update(camera:T.PerspectiveCamera,shadowCamera?:T.Camera){
   camera.updateMatrixWorld(true);this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  if(shadowCamera){shadowCamera.updateMatrixWorld(true);this.shadowFrustum.setFromProjectionMatrix(this.projection.multiplyMatrices(shadowCamera.projectionMatrix,shadowCamera.matrixWorldInverse))}
   const eye=camera.position
   if(this.lastEye.distanceToSquared(eye)>.0625||!Number.isFinite(this.lastEye.x)){
    this.nearby=[]
-   for(const {occluders} of this.tiles.values())for(const w of occluders)if(Math.hypot(eye.x-(w.ax+w.bx)/2,eye.z-(w.az+w.bz)/2)<65)this.nearby.push(w)
+   for(const {occluders} of this.tiles.values())for(const w of occluders){const dx=w.bx-w.ax,dz=w.bz-w.az,f=Math.max(0,Math.min(1,((eye.x-w.ax)*dx+(eye.z-w.az)*dz)/(dx*dx+dz*dz||1)));if(Math.hypot(eye.x-w.ax-dx*f,eye.z-w.az-dz*f)<65.5)this.nearby.push(w)}
    this.lastEye.copy(eye)
   }
-  let culled=0,occluded=0
+  let culled=0,occluded=0,shadowRetained=0
   for(const [group,tile] of this.tiles){
-   group.visible=this.frustum.intersectsBox(tile.bounds)
+   const visible=this.frustum.intersectsBox(tile.bounds),light=!!shadowCamera&&this.shadowFrustum.intersectsBox(tile.bounds)
+   group.visible=visible||light
    if(!group.visible){culled++;continue}
+   if(!visible&&light)shadowRetained++
    for(const c of tile.candidates){
-    const visible=this.frustum.intersectsBox(c.bounds)
-    // Bounding box expanded to account for shader movement and visibility margin.
-    c.mesh.visible=visible&&!this.nearby.some(w=>wallOccludes(c.bounds,eye,w))
-    if(visible&&!c.mesh.visible)occluded++
+    const inView=this.frustum.intersectsBox(c.bounds),caster=!!shadowCamera&&c.mesh.castShadow&&this.shadowFrustum.intersectsBox(c.bounds)
+    const blocked=inView&&!caster&&this.nearby.some(w=>wallOccludes(c.bounds,eye,w))
+    c.mesh.visible=caster||(inView&&!blocked)
+    if(blocked)occluded++
    }
   }
-  return {culled,occluded}
+  return {culled,occluded,shadowRetained}
  }
 }

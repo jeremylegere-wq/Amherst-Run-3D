@@ -1,3 +1,4 @@
+import {COMMERCIAL_CELL_START,COMMERCIAL_CELL_COUNT,commercialCellStyle,commercialCellLit,commercialArchTop,commercialPaneReflectivity} from './commercial-facades.ts'
 import * as T from 'three'
 import {SHOP_STYLES,SHOP_GLASS_ATLAS,SHOP_SIGN_ATLAS} from './storefront.ts'
 import {seeded} from './world.ts'
@@ -88,13 +89,14 @@ export function createStorefrontMaterials(){
 }
 
 /** A single original atlas includes complete window casing, sash, glass, privacy patterns and doors.
- * 32 window cells (16 day + 16 lit) and eight door designs. Texture-space trim means mobile
+ * 32 domestic window cells (16 day + 16 lit), eight doors and 24 commercial/civic window cells. Texture-space trim means mobile
  * glass, architraves, lintels and door panels take two triangles instead of multiple boxes. */
 export const HOUSE_GLASS_ATLAS={columns:8,rows:8,cellWidth:128,cellHeight:128,gutter:5} as const
 /** Reflectivity authored in cell space, glass only: no polish on timber frames or solid doors. */
 export function housePaneReflectivity(index:number,x:number,y:number){
  const inside=(a:number,b:number,w:number,h:number)=>x>=a&&x<a+w&&y>=b&&y<b+h
- if(index<0||index>=40)return 0
+ if(index>=COMMERCIAL_CELL_START)return commercialPaneReflectivity(index,x,y)
+ if(index<0)return 0
  if(index>=32){
   if(index%3===1||!inside(32,25,64,38)||inside(62,25,4,38)||index%2===0&&inside(32,43,64,3))return 0
   return .83
@@ -118,6 +120,38 @@ function packedHouseAtlas(c:HTMLCanvasElement){
  }
  const t=new T.DataTexture(data,w,h,T.RGBAFormat);t.colorSpace=T.SRGBColorSpace;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
  return t
+}
+/** Original stone, segmental-arch and metal sash studies, drawn into existing spare cells.
+ * The depth is painted into the atlas; near road-facing sills and lintels use real relief. */
+function commercialWindowArt(index:number){
+ const style=commercialCellStyle(index),variant=style%4,lit=commercialCellLit(index),segmental=style>=4&&style<8,metal=style>=8,
+ cell=canvas(128,128),glow=canvas(128,128),g=cell.getContext('2d')!,e=glow.getContext('2d')!,r=seeded(31010+style)
+ const rect=(x:number,y:number,w:number,h:number,col:string)=>{g.fillStyle=col;g.fillRect(x,y,w,h)}
+ const mask=(x:number,y:number,w:number,h:number,col:string)=>{e.fillStyle=col;e.fillRect(x,y,w,h)}
+ const surround=segmental?'#a39481':metal?'#626b69':variant%2?'#b7b3a4':'#c7bdab',light=metal?'#c3ccca':'#e9dfc9',dark=metal?'#353f40':'#706a5f'
+ rect(0,0,128,128,dark);rect(3,2,122,123,surround);rect(4,3,120,3,light);rect(4,4,3,116,light)
+ rect(10,10,108,108,segmental?'#86715e':metal?'#414a48':'#969084')
+ if(segmental){
+  // Discrete voussoirs and a centred keystone above a gently curved reveal.
+  for(let i=0;i<7;i++){const x=9+i*16,y=13+Math.abs(3-i)*1.8;rect(x,y,14,11, i===3?'#c4b6a1':i%2?'#997c65':'#b29173')}
+  rect(58,4,12,14,'#c8bba5')
+ }else{rect(5,6,118,11,light);rect(7,17,114,3,dark);if(style<4)rect(2,3,124,4,surround)}
+ rect(12,18,104,96,'#303b3d');rect(15,20,98,94,'#51595a')
+ const path=(ctx:CanvasRenderingContext2D)=>{ctx.beginPath();ctx.moveTo(18,111);ctx.lineTo(18,commercialArchTop(style,18));for(let x=18;x<=110;x+=2)ctx.lineTo(x,commercialArchTop(style,x));ctx.lineTo(110,111);ctx.closePath()}
+ path(g);g.save();g.clip()
+ const glass=g.createLinearGradient(0,18,25,112);glass.addColorStop(0,'#45595f');glass.addColorStop(.13,'#789399');glass.addColorStop(.50,'#52676b');glass.addColorStop(.87,'#263a40');glass.addColorStop(1,'#1f3034');g.fillStyle=glass;g.fillRect(18,12,92,100)
+ if(variant===3){rect(18,18,92,54,'#a4a7a0');for(let y=24;y<73;y+=5){rect(18,y,92,1,'#7a817d');rect(18,y+1,92,1,'#c0bfb3')}}
+ else{g.fillStyle='rgba(184,204,206,.15)';g.beginPath();g.moveTo(22,20);g.lineTo(42,14);g.lineTo(99,111);g.lineTo(84,111);g.closePath();g.fill()}
+ rect(18,commercialArchTop(style,64),92,4,'rgba(20,30,32,.34)');g.restore()
+ mask(0,0,128,128,'#000000')
+ if(lit){path(e);e.fillStyle=variant===3?'#554a39':'#937147';e.fill();mask(24,80,82,12,'#b5975b')}
+ const sash=metal?'#a1b0b3':variant%2?'#b0bab7':'#d6d8ca'
+ const bar=(x:number,y:number,w:number,h:number)=>{rect(x,y,w,h,sash);rect(x,y,w,1,light);rect(x+w-1,y,1,h,dark);mask(x,y,w,h,'#000000')}
+ bar(62,segmental?17:22,4,segmental?94:89);bar(18,61,92,6)
+ if(variant===1){bar(40,24,4,87);bar(84,24,4,87)}if(variant===2)bar(18,39,92,4)
+ rect(11,112,106,5,dark);rect(3,117,122,5,light);rect(5,122,118,4,dark)
+ for(let i=0;i<230;i++){const x=r()*128,y=r()*128;if(commercialPaneReflectivity(index,x,y)===0)rect(x,y,.6+r()*1.6,.7,r()<.5?'rgba(255,255,255,.14)':'rgba(20,24,20,.09)')}
+ return {cell,glow}
 }
 export function createHouseWindowMaterial(){
  const a=HOUSE_GLASS_ATLAS,c=canvas(a.columns*a.cellWidth,a.rows*a.cellHeight),em=canvas(c.width,c.height)
@@ -162,5 +196,6 @@ export function createHouseWindowMaterial(){
   for(let n=0;n<180;n++){const x=r()*128,y=r()*128;if(x<15||x>113||y<12||y>115)rect(x,y,1+r()*2,.6,r()<.5?'rgba(255,255,255,.17)':'rgba(40,50,45,.07)')}
   stamp(c,cell,index,a);stamp(em,mask,index,a)
  }
+ for(let index=COMMERCIAL_CELL_START;index<COMMERCIAL_CELL_START+COMMERCIAL_CELL_COUNT;index++){const art=commercialWindowArt(index);stamp(c,art.cell,index,a);stamp(em,art.glow,index,a)}
  return new T.MeshStandardMaterial({color:0xffffff,map:packedHouseAtlas(c),emissive:0xffdeb0,emissiveMap:texture(em),emissiveIntensity:0,roughness:.55,metalness:.015,side:T.DoubleSide})
 }

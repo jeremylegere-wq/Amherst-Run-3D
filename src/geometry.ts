@@ -1,3 +1,4 @@
+import {commercialAtlasEligible,commercialWindowPlan} from './commercial-facades.ts'
 import {NATURAL_FORMS,naturalTree,naturalCanopyGeometry,naturalWoodGeometry} from './natural-trees.ts'
 import type {TreeForm} from './vegetation.ts'
 import {buildResidentialYards} from './yard-render.ts'
@@ -24,14 +25,14 @@ import {architectureFor,facingEdge,facadeOpenings,entrancePath,serviceApproach} 
 import {landscapeTint,woodlandAt} from './landscape.ts'
 import {buildStreetscape} from './streetscape.ts'
 import {buildCrossings,crossingsFor,railClear} from './railway.ts'
-import {buildInfrastructure,terrainFacets} from './infrastructure.ts'
+import {buildInfrastructure,terrainFacets,terrainPolygonFacets} from './infrastructure.ts'
 import type {Obstacle} from './collision.ts'
 import {buildShoreline} from './shoreline.ts'
 import {buildPlaceLabels,planPlaceLabels} from './place-labels.ts'
 import {buildPublicSpaces} from './public-spaces.ts'
 import {buildRoadMarks} from './road-marks.ts'
 import {buildVerge} from './verge-landscape.ts'
-import {roadSurface,pavementTint,sidewalkUV,planStreetWear,streetWearTriangles} from './street-surfaces.ts'
+import {roadSurface,roadBands,pavementTint,sidewalkUV,planStreetWear,streetWearTriangles} from './street-surfaces.ts'
 import {planTree,CROWN_ENVELOPE} from './vegetation.ts'
 import {buildForestFloor} from './forest-floor.ts'
 type V=[number,number,number]
@@ -74,14 +75,27 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
  const lamps:Inst[]=[],lampHeads:Inst[]=[],yardClear=yardPlacementIndex(w)
  // Clip transport surfaces along actual DEM facets; a sampled road triangle otherwise
  // cuts through the terrain when it spans a steep change of slope.
- function transportTri(batch:Batch,a:V,b:V,c:V,off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
-  const facets=regional&&local?.cellBounds?terrainFacets(w.terrain,[[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]]):[[[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]] as [Point,Point,Point]]
+ function emitTransport(batch:Batch,facets:[Point,Point,Point][],off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
   for(const f of facets){const v=f.map(p=>[p[0],g(...p)+off,p[1]] as V) as [V,V,V];if(color){for(const q of v){batch.p.push(...q);batch.uv.push(...uvFn(q));batch.colors.push(...color(q))}}else batch.tri(...v,v.map(p=>uvFn(p)),white)}
  }
- // Segment strips are subdivided enough to follow the ground. Circle caps fill junction seams.
- function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d;const ps=subdivide(a,b,mobile&&lod!=='near'?5.6:2.8);let last:V[]|null=null
- for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];transportTri(batch,v[0],v[1],v[2],off,uvFn);transportTri(batch,v[0],v[2],v[3],off,uvFn)}last=row}}
- function disk(batch:Batch,p:Point,radius:number,off:number){const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});transportTri(batch,a,verts[0],verts[1],off,flatUV)}}
+ function transportTri(batch:Batch,a:V,b:V,c:V,off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
+  const tri:[[number,number],[number,number],[number,number]]=[[a[0],a[2]],[b[0],b[2]],[c[0],c[2]]]
+  emitTransport(batch,regional&&local?.cellBounds?terrainFacets(w.terrain,tri):[tri],off,uvFn,color)
+ }
+ function transportPolygon(batch:Batch,poly:Point[],off:number,uvFn:(p:V)=>Point,color?:(p:V)=>[number,number,number]){
+  emitTransport(batch,terrainPolygonFacets(w.terrain,poly),off,uvFn,color)
+ }
+ const compactTransport=mobile&&regional&&!!local?.cellBounds
+ // Mobile sends whole convex ribbons to the DEM clipper; desktop retains detailed sampling.
+ function strip(batch:Batch,a:Point,b:Point,width:number,off:number,shift=0,uvFn=(p:V)=>flatUV(p,3)){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.03)return;const nx=-(b[1]-a[1])/d,nz=(b[0]-a[0])/d
+  if(compactTransport){const at=(p:Point,q:number):Point=>[p[0]+nx*(q+shift),p[1]+nz*(q+shift)];transportPolygon(batch,[at(a,-width/2),at(a,width/2),at(b,width/2),at(b,-width/2)],off,uvFn);return}
+  const ps=subdivide(a,b,mobile&&lod!=='near'?5.6:2.8);let last:V[]|null=null
+  for(const p of ps){const row=[-width/2+shift,width/2+shift].map(q=>{const x=p[0]+nx*q,z=p[1]+nz*q;return [x,g(x,z)+off,z] as V});if(last){const v=[last[0],last[1],row[1],row[0]];transportTri(batch,v[0],v[1],v[2],off,uvFn);transportTri(batch,v[0],v[2],v[3],off,uvFn)}last=row}
+ }
+ function disk(batch:Batch,p:Point,radius:number,off:number){
+  if(compactTransport){transportPolygon(batch,Array.from({length:12},(_,i):Point=>[p[0]+Math.cos(i*Math.PI/6)*radius,p[1]+Math.sin(i*Math.PI/6)*radius]),off,flatUV);return}
+  const a:V=[p[0],g(...p)+off,p[1]];for(let i=0;i<12;i++){const verts=[i,i+1].map(n=>{const x=p[0]+Math.cos(n*Math.PI/6)*radius,z=p[1]+Math.sin(n*Math.PI/6)*radius;return [x,g(x,z)+off,z] as V});transportTri(batch,a,verts[0],verts[1],off,flatUV)}
+ }
  if(parts.base){for(const road of roads){const width=road.width||6,as=road.surface==='gravel'?batches.gravel:batches.asphalt,isMain=road.type==='main'||width>=9
  for(let i=0;i<road.points.length-1;i++){const a=road.points[i],b=road.points[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.1)continue
  if(road.name&&road.type!=='lane'&&Math.hypot(...a)<1200){
@@ -99,7 +113,12 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
   }else if(!regional){strip(batches.concrete,a,b,1.5,.18,width/2+.75);strip(batches.concrete,a,b,1.5,.18,-width/2-.75)}
  }
  if(regional&&road.type!=='lane'&&road.surface!=='gravel'){strip(batches.gravel,a,b,width+1.15,.13)}
- if(regional&&as===batches.asphalt){const surface=roadSurface(a,b,width,lod,g);if(surface){const {rows,bands}=surface;for(let k=1;k<rows.length;k++)for(let j=1;j<bands.length;j++){const v=[rows[k-1][j-1],rows[k-1][j],rows[k][j],rows[k][j-1]];const tint=(p:V)=>pavementTint(p[0],p[2],lod==='far'?0:((p[0]-a[0])*-surface.tz+(p[2]-a[1])*surface.tx)/width);transportTri(as,v[0],v[1],v[2],.25,flatUV,tint);transportTri(as,v[0],v[2],v[3],.25,flatUV,tint)}}}
+ if(compactTransport&&as===batches.asphalt){
+  const tx=(b[0]-a[0])/d,tz=(b[1]-a[1])/d,bands=roadBands(lod),at=(p:Point,q:number):Point=>[p[0]-tz*q*width,p[1]+tx*q*width]
+  const tint=(p:V)=>pavementTint(p[0],p[2],lod==='far'?0:((p[0]-a[0])*-tz+(p[2]-a[1])*tx)/width)
+  for(let j=1;j<bands.length;j++)transportPolygon(as,[at(a,bands[j-1]),at(a,bands[j]),at(b,bands[j]),at(b,bands[j-1])],.25,flatUV,tint)
+ }
+ else if(regional&&as===batches.asphalt){const surface=roadSurface(a,b,width,lod,g);if(surface){const {rows,bands}=surface;for(let k=1;k<rows.length;k++)for(let j=1;j<bands.length;j++){const v=[rows[k-1][j-1],rows[k-1][j],rows[k][j],rows[k][j-1]];const tint=(p:V)=>pavementTint(p[0],p[2],lod==='far'?0:((p[0]-a[0])*-surface.tz+(p[2]-a[1])*surface.tx)/width);transportTri(as,v[0],v[1],v[2],.25,flatUV,tint);transportTri(as,v[0],v[2],v[3],.25,flatUV,tint)}}}
  else strip(as,a,b,width,.25);disk(as,a,width/2,.25)
  if(regional&&isMain&&road.surface!=='gravel'){
   const ux=(b[0]-a[0])/d,uz=(b[1]-a[1])/d,sections=crossings.some(c=>distSegment(c.x,c.z,a,b)<35)?subdivide(a,b,1.8):[a,b]
@@ -196,7 +215,9 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
     }
    }
   }
-  if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall&&!storefront,house&&materials.houseWindow?[]:storefront?openings.filter(o=>o.kind!=='display'):openings))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
+  const commercialAtlas=!!materials.houseWindow&&commercialAtlasEligible(arch)&&!house
+  const commercialPlan=(o:typeof openings[number])=>commercialAtlas?commercialWindowPlan(arch,o,len,floor,frontWall,lod,featureSeed(...mid,Math.round(o.u*97+o.y*997+j*173))):null
+  if(lod==='near')for(const q of facadeCraft(arch,len,floor,frontWall&&!storefront,house&&materials.houseWindow?[]:openings.filter(o=>(!storefront||o.kind!=='display')&&!commercialPlan(o))))detail(q.u,q.y,q.d,[q.w,q.h,q.depth],new T.Color(q.color))
   // A single full-size trim atlas quad carries opaque frames and recessed glass/panels.
   const domesticAtlas=!!house&&!!materials.houseWindow
   if(house&&frontWall&&roadIndex){
@@ -324,6 +345,14 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
    if(bay?.window===o)continue
    const door=o.kind==='door'||o.kind==='garage',display=o.kind==='display',y=o.y,u=o.u
    if(display&&storefront?.panels.some(p=>p.kind==='glass'&&p.u===u))continue
+   const commercial= commercialPlan(o)
+   if(commercial){const {w,h,depth,cell,sill,lintel}=commercial,coords=[at(u-w/2,y-h/2,depth),at(u+w/2,y-h/2,depth),at(u+w/2,y+h/2,depth),at(u-w/2,y+h/2,depth)] as V[]
+    domesticWindows.quad(coords[0],coords[1],coords[2],coords[3],atlasUV(cell,HOUSE_GLASS_ATLAS,sign),white)
+    const stone=new T.Color(arch.finish==='brick'?0xada38e:arch.finish==='sandstone'?0xc6b99e:arch.trimColor)
+    if(sill)detail(u,y-h/2+.045,.105,[w+.03,.082,.235],stone)
+    if(lintel&&arch.finish==='sandstone')detail(u,y+h/2-.024,.095,[w,.075,.185],stone)
+    continue
+   }
    if(domesticAtlas&&(o.kind==='window'||o.kind==='door')){
     const padding=o.kind==='door'?.13:.14,w=Math.min(o.w+padding*2,2*Math.min(u,len-u)-.035),h=Math.min(o.h+padding*2,2*Math.min(y,floor-y)-.035)
     const cell=o.kind==='door'?doorCell(house!):windowCell(house!,featureSeed(...mid,Math.round(u*101+y*1000+j*733)),o.w>1.35)
@@ -612,7 +641,7 @@ function construct(w:Overview,materials:Materials,index:SpatialIndex,parts:Parts
 
   if(lod==='near')layer.add(buildPlaceLabels(w,local.buildings,roadIndex,localNames))
  }
- layer.userData.obstacles=obstacles;layer.userData.mobileOccluders=occluders;if(signatureStats.length)layer.userData.signatureResidences=signatureStats
+ layer.userData.obstacles=obstacles;layer.userData.mobileOccluders=occluders;layer.userData.buildingCount=parts.buildings.length;if(signatureStats.length)layer.userData.signatureResidences=signatureStats
  return {index,trees:treeCount,layer,heritage:parts.buildings.filter(b=>profileFor(b)).length}
 }
 /** Compatibility path for regression/geometry comparison; runtime uses the base plus streamed tiles. */

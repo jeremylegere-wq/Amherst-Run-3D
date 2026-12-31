@@ -1,16 +1,24 @@
 # Amherst Run 3D
 
-**Milestone 30 — Surface realism (v0.30.0)**
+**Milestone 31 — Downtown detail and rendering performance (v0.31.0)**
 
 An independent, immersive, GPU-rendered exploration project based on Amherst, Nova Scotia. It uses the real geospatial work in [Amherst Run](https://github.com/jeremylegere-wq/amherst-run) but does not modify the original Python or native C++ game. The aim is to grow toward a detailed, atmospheric, full-town digital recreation, with original architecture/materials rather than copying another experience's assets.
 
-## Android APK — controller edition (offline, v0.30.0)
+## Android APK — controller edition (offline, v0.31.0)
 
 **[Download Amherst-Run-3D-Controller.apk](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D-Controller.apk)** — signed development build for Android 8+ with WebGL 2 and native Bluetooth/USB gamepad input. Connect your controller through Android, press a button, and use Start/Options to open the controller menu. Walking, driving, aerial and photo modes support analogue controls. The same engine supports standard gamepads in a desktop browser.
 
 The controller edition installs beside the [original v0.23.0 APK](https://github.com/jeremylegere-wq/Amherst-Run-3D/raw/main/artifacts/android/Amherst-Run-3D.apk), without deleting saved discoveries from the previous app. It includes the entire mapped world, offline gameplay and the existing Natural/Balanced mobile profile. Desktop's High Fidelity default remains.
 
 See [GAMEPAD.md](GAMEPAD.md) for the control layout, native input implementation, installation and test notes. [MOBILE_PERFORMANCE.md](MOBILE_PERFORMANCE.md) documents the original twelve mobile rendering optimizations and measured geometry reduction.
+
+## M31 — Downtown detail and rendering performance
+
+Twelve original commercial and civic window styles share the existing façade atlas, with coordinated daylight and night variants, projecting near sills and selective glazing reflections. Mobile roads and rail ribbons follow the same elevation facets without unnecessary intermediate subdivisions. Dense instance batches permit finer camera culling, while High/Ultra retain off-camera geometry needed by sunlight shadows. At the matched Havelock Street High-quality camera the rendered triangle count falls from 1,338,007 to 414,381 (69.0%) and draw calls from 289 to 206 (28.7%). All 164 automated tests pass. These are WebGL renderer counts, not measured phone FPS. See [DOWNTOWN_PERFORMANCE.md](DOWNTOWN_PERFORMANCE.md) for exact settings, geometry budgets, tests and limitations.
+
+![Downtown Havelock Street M31, actual mobile High WebGL capture](docs/m31-havelock.jpg)
+
+[Havelock M30](docs/m30-brick.jpg) · [Detail](docs/m31-havelock-detail.jpg) · [Balanced](docs/m31-havelock-balanced.jpg) · [Dusk](docs/m31-havelock-dusk.jpg) · [Spring Street](docs/m31-spring.jpg)
 
 ## M30 — Surface realism
 

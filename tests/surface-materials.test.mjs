@@ -47,5 +47,5 @@ test('house atlas reflection mask preserves frame, sash, curtains and solid door
  for(let i=0;i<40;i++){assert.equal(housePaneReflectivity(i,3,3),0);assert.equal(housePaneReflectivity(i,64,120),0)}
  for(let i=0;i<32;i++){assert.ok(housePaneReflectivity(i,41,47)>0);assert.equal(housePaneReflectivity(i,64,66),0);assert.ok(housePaneReflectivity(i,24,30)<=housePaneReflectivity(i,41,47))}
  for(let i=32;i<40;i++){assert.equal(housePaneReflectivity(i,64,87),0);assert.equal(housePaneReflectivity(i,64,30),0);assert.equal(housePaneReflectivity(i,45,34),i%3===1?0:.83)}
- assert.equal(housePaneReflectivity(40,41,47),0)
+ assert.equal(housePaneReflectivity(64,41,47),0)
 })
